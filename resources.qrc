@@ -166,6 +166,7 @@
         <file alias="help/motions.md">resources/help/motions.md</file>
 
         <file alias="help/io.md">resources/help/io.md</file>
+        <file alias="help/opcua.md">resources/help/opcua.md</file>
 
 
         <file alias="help/exchange.md">resources/help/exchange.md</file>

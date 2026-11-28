@@ -460,6 +460,7 @@ void MainWindow::buildHelpMenu() {
         {"bot",          "Robot &Builder && Analyzer", "robots"},
         {"activity",     "Running && &Debugging",      "runtime"},
         {"network",      "External &I/O (Modbus)",     "io"},
+        {"link",         "&OPC UA Server",             "opcua"},
         {"square-terminal", "Robot &API (code)",       "api"},
         {"download",     "&Import && Export",          "exchange"},
         {"keyboard",     "&Keyboard && Mouse",         "shortcuts"},

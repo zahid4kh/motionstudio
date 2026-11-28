@@ -2,6 +2,8 @@
 
 MotionStudio can act as the **plant** for a real controller. A PLC, CODESYS, OpenPLC or any other Modbus TCP client connects to the model and runs it: it reads the sensors and writes the commands, while MotionStudio moves the machine. That is virtual commissioning: you can test the PLC program before the real machine exists.
 
+If your controller or HMI speaks OPC UA, the [OPC UA server](help:opcua) needs no addresses: every signal is a named node there.
+
 ## Set it up
 
 1. Open **Tools › External I/O (Modbus TCP)…** (or **External I/O…** on the Signals tab).
