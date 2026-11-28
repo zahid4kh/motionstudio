@@ -8,6 +8,7 @@
 #include <QTextStream>
 #include <cstdio>
 #include "io/ApiServer.h"
+#include "io/OpcUaServer.h"
 #include "physics/SimulationEngine.h"
 #include "robot/Gait.h"
 #include "robot/HumanoidBuilder.h"
@@ -45,10 +46,13 @@ int main(int argc, char** argv) {
     QCommandLineOption robotOpt("robot", "Build a robot from a Robot Builder preset instead (see --presets).", "preset");
     QCommandLineOption humanoidOpt("humanoid", "Build a humanoid from a Humanoid Builder preset instead.", "preset");
     QCommandLineOption portOpt({"p", "port"}, "TCP port (default 5800).", "port", QString::number(ApiServer::kDefaultPort));
-    QCommandLineOption anyOpt("any", "Listen on every network interface, not only this computer.");
+    QCommandLineOption anyOpt("any", "Listen on every network interface, not only this computer (API and OPC UA).");
+    QCommandLineOption opcuaOpt("opcua", "Also serve the model's signals over OPC UA (port 4840).");
+    QCommandLineOption opcuaPortOpt("opcua-port", "OPC UA port (default 4840; implies --opcua).", "port",
+                                    QString::number(OpcUaServer::kDefaultPort));
     QCommandLineOption speedOpt("speed", "Simulation speed factor, 0.05 … 20 (default 1 = real time).", "factor", "1");
     QCommandLineOption presetsOpt("presets", "List the robot and humanoid presets.");
-    cli.addOptions({robotOpt, humanoidOpt, portOpt, anyOpt, speedOpt, presetsOpt});
+    cli.addOptions({robotOpt, humanoidOpt, portOpt, anyOpt, opcuaOpt, opcuaPortOpt, speedOpt, presetsOpt});
     cli.process(app);
 
     if (cli.isSet(presetsOpt)) { print(presetList()); return 0; }
@@ -116,6 +120,18 @@ int main(int argc, char** argv) {
         print(QString("  %1: %2 joints%3%4").arg(r.path).arg(r.joints.size())
                   .arg(tools.isEmpty() ? QString() : ", tool " + tools.join(", "))
                   .arg(gait::canWalk(scene, r.root) ? ", walks" : ""));
+    }
+    OpcUaServer opcua(&scene, &sim);
+    if (cli.isSet(opcuaOpt) || cli.isSet(opcuaPortOpt)) {
+        const quint16 uaPort = quint16(cli.value(opcuaPortOpt).toUInt());
+        if (!opcua.start(uaPort, cli.isSet(anyOpt) ? QHostAddress::Any : QHostAddress::LocalHost)) {
+            print("Can't start OPC UA: " + opcua.lastError());
+            return 1;
+        }
+        print(QString("OPC UA on %1 (%2 nodes)").arg(opcua.endpointUrl()).arg(OpcUaServer::buildNodes(scene).size()));
+        QObject::connect(&opcua, &OpcUaServer::sessionsChanged, [](int n) {
+            print(QString("%1 OPC UA session%2").arg(n).arg(n == 1 ? "" : "s"));
+        });
     }
     QObject::connect(&server, &ApiServer::clientsChanged, [](int n) {
         print(QString("%1 client%2 connected").arg(n).arg(n == 1 ? "" : "s"));
