@@ -157,6 +157,7 @@ set(SOURCES
     src/ui/ValueRecorder.cpp
     src/ui/ModbusDialog.cpp
     src/ui/OpcUaDialog.cpp
+    src/ui/OpcUaClientPanel.cpp
     src/ui/ApiServerDialog.cpp
     src/ui/robot/RobotSketch.cpp
     src/ui/robot/RobotAnalysisPanel.cpp

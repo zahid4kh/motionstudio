@@ -76,6 +76,7 @@ private:
     void buildToolsMenu();
     void openExternalIo();
     void openOpcUa();
+    void openOpcUaClient();
     void openRobotBuilder();
     void openHumanoidBuilder();
     void openRobotAnalyzer(int objectId);
@@ -117,6 +118,7 @@ private:
     QDockWidget*      m_hierarchyDock  = nullptr;
     QDockWidget*      m_propertiesDock = nullptr;
     QDockWidget*      m_automationDock = nullptr;
+    QDockWidget*      m_opcuaClientDock = nullptr;
 
     // The menu bar lives in a custom menu widget (with the toolbar island),
     // so QMainWindow::menuBar() must not be used — it would replace that widget.

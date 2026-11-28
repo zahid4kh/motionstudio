@@ -5,6 +5,7 @@
 #include "io/ModbusServer.h"
 #include "io/OpcUaServer.h"
 #include "ui/OpcUaDialog.h"
+#include "ui/OpcUaClientPanel.h"
 #include "io/ApiServer.h"
 #include "ui/ApiServerDialog.h"
 #include "scene/SceneMerge.h"
@@ -347,6 +348,8 @@ void MainWindow::buildToolsMenu() {
     tools->addAction(Theme::icon("network"), "External &I/O (Modbus TCP)…", this, &MainWindow::openExternalIo);
     tools->addAction(Theme::icon("link"), "&OPC UA Server…", this, &MainWindow::openOpcUa)
         ->setToolTip("Let a PLC, an HMI or any OPC UA client read and write the model's signals");
+    tools->addAction(Theme::icon("radio"), "OPC UA &Client", this, &MainWindow::openOpcUaClient)
+        ->setToolTip("Connect to an OPC UA server (this app's or a PLC's), watch and write its values");
     tools->addAction(Theme::icon("square-terminal"), "Robot &API (Python, C++, Kotlin)…", this, &MainWindow::openRobotApi)
         ->setToolTip("Control robots and stations from your own programs");
 }
@@ -422,6 +425,24 @@ void MainWindow::openOpcUa() {
     OpcUaDialog dlg(m_scene, m_opcua, this);
     dlg.exec();
     updateOpcUaLabel();
+}
+
+// The OPC UA Client panel, made the first time it is opened: a dock on the
+// right (collapsible, floatable like the others)
+void MainWindow::openOpcUaClient() {
+    if (!m_opcuaClientDock) {
+        auto* panel = new OpcUaClientPanel(m_opcua, this);
+        m_opcuaClientDock = makeDock("OPC UA Client", "radio", panel, Qt::RightDockWidgetArea);
+        m_opcuaClientDock->setObjectName("opcuaClientDock");
+        m_opcuaClientDock->setMinimumWidth(300);
+        if (m_propertiesDock->isHidden()) resizeDocks({m_opcuaClientDock}, {380}, Qt::Horizontal);
+        else QTimer::singleShot(0, this, [this] {   // most of the height: it holds two lists
+            const int h = m_propertiesDock->height() + m_opcuaClientDock->height();
+            resizeDocks({m_propertiesDock, m_opcuaClientDock}, {h * 35 / 100, h * 65 / 100}, Qt::Vertical);
+        });
+    }
+    m_opcuaClientDock->show();
+    m_opcuaClientDock->raise();
 }
 
 void MainWindow::updateOpcUaLabel() {
