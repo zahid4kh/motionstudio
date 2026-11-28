@@ -53,7 +53,7 @@ It targets the workflow of a mechanical or automation engineer trying out how a 
 - **Runtime** — buttons, watch list, signal trace, operation status, Gantt timing with the critical path, interference check
 - **Recording** — scrub back through a run and export it as MP4 or GIF
 - **Modbus TCP server** — connect a real or soft PLC to the twin's signals
-- **OPC UA server** — every signal, actuator, sequence and part flow value as a named, typed node for PLCs and HMIs (TwinCAT, CODESYS, UaExpert, FUXA …), inputs writable, Play/Pause/Reset methods
+- **OPC UA server** — every signal, actuator, sequence and part flow value as a named, typed node for PLCs and HMIs (TwinCAT, CODESYS, UaExpert, FUXA …), inputs writable, Play/Pause/Reset methods; a built-in **OPC UA client** panel browses, watches and writes any server's values, MotionStudio's own or a PLC's
 
 ### Physics
 

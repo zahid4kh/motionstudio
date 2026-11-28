@@ -11,6 +11,8 @@ Compared with [Modbus](help:io), there is nothing to set up per signal: every va
 3. Connect the client to the endpoint the dialog shows, for example `opc.tcp://localhost:4840`. Use security **None** and **anonymous** login.
 4. Press **Play** in MotionStudio, or call the **Simulation › Play** method from the client.
 
+To see it working without a PLC, use the built-in OPC UA Client: see **Try it in MotionStudio** below.
+
 The status bar shows `OPC UA :4840 · 1 session` while the server runs. The server starts again with the app until you untick it.
 
 ## What a client sees
@@ -39,27 +41,18 @@ The types are **Bool** → Boolean, **Int** → Int32 and **Real** → Double. T
 - While the simulation is stopped, a node reads its held value, else its initial value (0 for anything that isn't a signal).
 - The address space follows your edits. New signals, actuators and sequences appear as nodes, removed ones disappear, and subscriptions on unchanged nodes keep working.
 
-## Free clients to try it with
+## Try it in MotionStudio: OPC UA Client
 
-- **UaExpert** (Unified Automation, available for Linux and Windows): browse the nodes, watch values and write inputs by hand.
-- **FUXA**: an open-source web HMI. Draw buttons and lamps and connect them to the nodes.
-- **Python** with `pip install asyncua`:
+**Tools › OPC UA Client** opens a panel on the right. It is a real OPC UA client, a small test HMI, so what works there works for a PLC too:
 
-```
-import asyncio
-from asyncua import Client, ua
+1. Leave the address at `opc.tcp://localhost:4840` and press **Connect**. If the server isn't running, the panel says so and offers **Start MotionStudio's OPC UA Server**.
+2. The **Watch** list fills with the model's signals. **Inputs** are in bold: tick a Boolean to write it, double-click a number to type a value.
+3. **Simulation › Play** runs the model. Tick **Start** in the robot cell template and watch the robot work, the sensors and counters changing live.
+4. Browse the **Nodes** tree to add more: double-click a value to watch it (an actuator's `pos`, a sequence's `cycles`), right-click a folder for **Watch All Values Below**, double-click a method to call it. Delete removes the selected rows.
 
-async def main():
-    async with Client("opc.tcp://localhost:4840") as c:
-        await c.get_node("ns=1;s=/Simulation").call_method("1:Play")
-        await c.get_node("ns=1;s=Start").write_value(ua.Variant(True, ua.VariantType.Boolean))
-        await asyncio.sleep(5)
-        print(await c.get_node("ns=1;s=PickPlace.cycles").read_value())
+The panel collapses and floats like the other panels. Its address and watch list are remembered. Point it at a PLC's address (`opc.tcp://192.168.0.10:4840`) and it works the same, browsing that server's nodes.
 
-asyncio.run(main())
-```
-
-A PLC connects with its OPC UA **client** function blocks (in TwinCAT, those of TF6100). Map its outputs to the model's Input nodes and its inputs to the sensor nodes.
+A PLC connects with its OPC UA **client** function blocks (in TwinCAT, those of TF6100). Map its outputs to the model's Input nodes and its inputs to the sensor nodes. Any other OPC UA client works too, such as UaExpert or FUXA.
 
 ## Headless
 
