@@ -26,7 +26,7 @@
   <img src="media/robot-cell.png" alt="The 6-axis robot cell template: a guarded enclosure with an infeed belt, a robot, an outfeed belt and sensors">
 </p>
 
-MotionStudio lets you build a machine out of primitive bodies or imported CAD parts, add revolute and prismatic joints and actuators, and program how it moves with signals, expressions and operation sequences. Press Play and the logic runs as a PLC-style scan: parts are fed in, sensors see them, robots pick them up and belts carry them away. A program, or a real PLC over Modbus TCP, can drive the same model from outside.
+MotionStudio lets you build a machine out of primitive bodies or imported CAD parts, add revolute and prismatic joints and actuators, and program how it moves with signals, expressions and operation sequences. Press Play and the logic runs as a PLC-style scan: parts are fed in, sensors see them, robots pick them up and belts carry them away. A program, or a PLC or HMI over OPC UA or Modbus TCP, can drive the same model from outside.
 
 It targets the workflow of a mechanical or automation engineer trying out how a machine moves before it exists: conveyors, robot arms, linear axes, pick-and-place cells, whole stations from STEP.
 
@@ -53,6 +53,7 @@ It targets the workflow of a mechanical or automation engineer trying out how a 
 - **Runtime** — buttons, watch list, signal trace, operation status, Gantt timing with the critical path, interference check
 - **Recording** — scrub back through a run and export it as MP4 or GIF
 - **Modbus TCP server** — connect a real or soft PLC to the twin's signals
+- **OPC UA server** — every signal, actuator, sequence and part flow value as a named, typed node for PLCs and HMIs (TwinCAT, CODESYS, UaExpert, FUXA …), inputs writable, Play/Pause/Reset methods
 
 ### Physics
 
@@ -96,6 +97,7 @@ Requirements:
 
 - CMake ≥ 3.20, a C++20 compiler
 - Qt 6 (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Concurrent, Network, Xml)
+- Python 3 at build time: the OPC UA library ([open62541](https://www.open62541.org/)) is fetched and built by CMake (`-DMOTIONSTUDIO_OPCUA=OFF` leaves it out)
 - [MuJoCo 3.10.0](https://github.com/google-deepmind/mujoco/releases) extracted to `~/mujoco-3.10.0` (optional — without it the simulation is kinematic only)
 - OpenCASCADE (optional — enables STEP import): `libocct-data-exchange-dev`, `libocct-ocaf-dev`, `libocct-modeling-algorithms-dev`
 
@@ -110,8 +112,8 @@ cmake --build build -j$(nproc)
 # Run (MuJoCo must be on LD_LIBRARY_PATH)
 LD_LIBRARY_PATH=~/mujoco-3.10.0/lib ./build/MotionStudio
 
-# Headless server for the Robot API
-LD_LIBRARY_PATH=~/mujoco-3.10.0/lib ./build/motionstudio-server templates/robot_cell.mstudio
+# Headless server for the Robot API (and OPC UA with --opcua)
+LD_LIBRARY_PATH=~/mujoco-3.10.0/lib ./build/motionstudio-server templates/robot_cell.mstudio --opcua
 ```
 
 Override the MuJoCo location with `-DMUJOCO_ROOT=<path>` or the `MUJOCO_ROOT` env var. MuJoCo and OpenCASCADE are detected at build time; the features that need them compile out when they are missing.
@@ -139,7 +141,7 @@ The in-app guide (**Help**, F1) covers every panel and operation; [USAGE.md](USA
 - a `SimulationEngine`, which runs the `AutomationEngine` scan cycle and adds MuJoCo physics when rigid bodies are present
 - `HierarchyPanel`, `PropertiesPanel` and `AutomationPanel` (the Qt UI)
 - an `UndoManager` (whole-scene snapshot undo/redo)
-- an `ApiServer` (the Robot API) and a `ModbusServer`
+- an `ApiServer` (the Robot API), a `ModbusServer` and an `OpcUaServer`
 
 Everything without widgets or OpenGL builds as the static library `MotionStudioCore`, shared by the app, `motionstudio-server` and the tests. Projects round-trip to `.mstudio` JSON files via `ProjectSerializer`.
 
