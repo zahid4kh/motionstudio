@@ -56,7 +56,8 @@ double fromWords(SignalType t, const quint16 w[2]) {
 ModbusServer::ModbusServer(SceneGraph* scene, SimulationEngine* sim, QObject* parent)
     : QObject(parent), m_scene(scene), m_sim(sim) {}
 
-ModbusServer::~ModbusServer() { stop(); }
+// No signals while being destroyed: their receivers may already be gone
+ModbusServer::~ModbusServer() { blockSignals(true); stop(); }
 
 // ── Map ──────────────────────────────────────────────────────────────────────
 

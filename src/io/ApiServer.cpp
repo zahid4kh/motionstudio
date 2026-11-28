@@ -77,7 +77,8 @@ ApiServer::ApiServer(SceneGraph* scene, SimulationEngine* sim, QObject* parent)
     });
 }
 
-ApiServer::~ApiServer() { stop(); }
+// No signals while being destroyed: their receivers may already be gone
+ApiServer::~ApiServer() { blockSignals(true); stop(); }
 
 // ── Robots ───────────────────────────────────────────────────────────────────
 
