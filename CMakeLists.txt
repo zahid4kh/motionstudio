@@ -101,6 +101,7 @@ add_library(MotionStudioCore STATIC
     src/import/StepImporter.cpp
     src/io/ModbusServer.cpp
     src/io/OpcUaServer.cpp
+    src/io/OpcUaClient.cpp
     src/io/ApiServer.cpp
     src/io/RobotFormats.cpp
     src/io/ApiScene.cpp

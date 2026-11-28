@@ -22,6 +22,7 @@
 #include "scene/Interference.h"
 #include "io/ModbusServer.h"
 #include "io/OpcUaServer.h"
+#include "io/OpcUaClient.h"
 #include "io/ApiServer.h"
 #include "scene/SceneMerge.h"
 #include "scene/Assembly.h"
@@ -1895,6 +1896,102 @@ TEST(opcUaServerPublishesSymbolsAndHoldsInputs) {
     CHECK(!other.lastError().isEmpty());
     server.stop();
     CHECK(!server.isListening());
+}
+TEST(opcUaClientBrowsesWatchesWritesAndCalls) {
+    SceneGraph g;
+    auto sig = [&](const char* name, SignalKind k, SignalType t, double init = 0) {
+        Signal s;
+        s.name = name; s.kind = k; s.type = t; s.initialValue = init;
+        return g.addSignal(s);
+    };
+    sig("Start", SignalKind::Input, SignalType::Bool);
+    sig("Speed", SignalKind::Input, SignalType::Real, 1.5);
+    sig("Count", SignalKind::Internal, SignalType::Int, -7);
+    SimulationEngine sim(&g);
+    OpcUaServer server(&g, &sim);
+    CHECK(server.start(48432));
+
+    OpcUaClient client;
+    auto waitFor = [](const std::function<bool()>& done, int ms = 5000) {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        return done();
+    };
+    QString message;
+    int connections = 0;
+    QObject::connect(&client, &OpcUaClient::connectionChanged, [&](bool, const QString& m) { message = m; ++connections; });
+    std::map<QString, QList<OpcUaClient::BrowseItem>> browsed;
+    QObject::connect(&client, &OpcUaClient::browsed, [&](const QString& id, const QList<OpcUaClient::BrowseItem>& items, const QString&) {
+        browsed[id] = items;
+    });
+    std::map<QString, std::pair<bool, QString>> watched;   // writable, error
+    QObject::connect(&client, &OpcUaClient::watched, [&](const QString& id, const QString&, bool w, const QString& e) { watched[id] = {w, e}; });
+    std::map<QString, std::pair<QVariant, QString>> values;   // value, type
+    QObject::connect(&client, &OpcUaClient::valueChanged, [&](const QString& id, const QVariant& v, const QString& t, const QString&) { values[id] = {v, t}; });
+    std::map<QString, QString> written, called;
+    QObject::connect(&client, &OpcUaClient::written, [&](const QString& id, const QString& e) { written[id] = e; });
+    QObject::connect(&client, &OpcUaClient::called, [&](const QString& id, const QString& e) { called[id] = e; });
+
+    // Nothing there: a clear message
+    client.connectTo("opc.tcp://localhost:48433");
+    CHECK(waitFor([&] { return connections == 1; }, 8000));
+    CHECK(!client.isConnected() && message.contains("Nothing answers"));
+
+    client.connectTo("opc.tcp://localhost:48432");
+    CHECK(waitFor([&] { return client.isConnected(); }));
+    CHECK(client.motionStudioNamespace() == 1);
+
+    // Browse Objects › MotionStudio › Signals
+    auto find = [&](const QString& parent, const QString& name) {
+        for (const auto& it : browsed[parent]) if (it.name == name) return it;
+        return OpcUaClient::BrowseItem{};
+    };
+    client.browse(OpcUaClient::kObjectsFolder);
+    CHECK(waitFor([&] { return browsed.count(OpcUaClient::kObjectsFolder); }));
+    const auto ms = find(OpcUaClient::kObjectsFolder, "MotionStudio");
+    CHECK(ms.kind == OpcUaClient::NodeKind::Object && ms.nodeId == "ns=1;s=/");
+    client.browse("ns=1;s=/Signals");
+    CHECK(waitFor([&] { return browsed.count("ns=1;s=/Signals"); }));
+    CHECK(find("ns=1;s=/Signals", "Start").kind == OpcUaClient::NodeKind::Variable);
+    client.browse("ns=1;s=/Simulation");
+    CHECK(waitFor([&] { return browsed.count("ns=1;s=/Simulation"); }));
+    CHECK(find("ns=1;s=/Simulation", "Play").kind == OpcUaClient::NodeKind::Method);
+
+    // Watch: typed values, access
+    for (const char* id : {"ns=1;s=Start", "ns=1;s=Count", "ns=1;s=Speed", "ns=1;s=Nope"}) client.watch(id);
+    CHECK(waitFor([&] { return watched.size() == 4 && values.size() == 3; }));
+    CHECK(watched["ns=1;s=Start"].first && watched["ns=1;s=Start"].second.isEmpty());
+    CHECK(!watched["ns=1;s=Count"].first);
+    CHECK(!watched["ns=1;s=Nope"].second.isEmpty());
+    CHECK(values["ns=1;s=Start"].second == "Boolean" && values["ns=1;s=Start"].first.toBool() == false);
+    CHECK(values["ns=1;s=Count"].second == "Int32" && values["ns=1;s=Count"].first.toLongLong() == -7);
+
+    // Play, then write: the change comes back through the subscription
+    client.call("ns=1;s=/Simulation", "ns=1;s=/Simulation/Play");
+    CHECK(waitFor([&] { return called.count("ns=1;s=/Simulation/Play") && sim.isRunning(); }));
+    CHECK(called["ns=1;s=/Simulation/Play"].isEmpty());
+    client.write("ns=1;s=Start", true, "Boolean");
+    CHECK(waitFor([&] { return values["ns=1;s=Start"].first.toBool(); }));
+    CHECK(written["ns=1;s=Start"].isEmpty());
+    CHECK(waitFor([&] { return sim.automation()->value("Start") == 1.0; }));
+    client.write("ns=1;s=Speed", "abc", "Double");
+    CHECK(waitFor([&] { return written.count("ns=1;s=Speed"); }));
+    CHECK(!written["ns=1;s=Speed"].isEmpty());
+    written.clear();
+    client.write("ns=1;s=Speed", 2.5, "Double");
+    CHECK(waitFor([&] { return written.count("ns=1;s=Speed"); }));
+    CHECK(written["ns=1;s=Speed"].isEmpty());
+    CHECK(waitFor([&] { return std::abs(sim.automation()->value("Speed") - 2.5) < 1e-12; }));
+    client.write("ns=1;s=Count", 3, "Int32");
+    CHECK(waitFor([&] { return written.count("ns=1;s=Count"); }));
+    CHECK(!written["ns=1;s=Count"].isEmpty());
+    sim.reset();
+
+    // The server goes away: reported
+    server.stop();
+    CHECK(waitFor([&] { return !client.isConnected(); }, 8000));
+    CHECK(message.startsWith("Connection lost"));
 }
 #endif
 
