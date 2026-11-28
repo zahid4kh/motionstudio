@@ -82,6 +82,7 @@ private:
     void openRobotApi();
     void updateApiLabel();
     void buildStatusBar();
+    void buildPanelToggles();
     QDockWidget* makeDock(const QString& title, const QString& icon, QWidget* content,
                           Qt::DockWidgetArea area, QWidget* headerTools = nullptr);
     void updateTitle();

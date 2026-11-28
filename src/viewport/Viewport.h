@@ -33,6 +33,10 @@ public:
 
     Camera& camera() { return m_camera; }
 
+    // Buttons in the top corners, outside the view buttons: `left` before
+    // Front, `right` (left to right) after Floor. Used for the panel toggles.
+    void setEdgeButtons(QWidget* left, const std::vector<QWidget*>& right);
+
     // Orthographic (no foreshortening: Front / Top / Side are flat 2D views)
     // or perspective
     void setProjection(Camera::Projection projection);
@@ -213,6 +217,8 @@ private:
     QPushButton* m_btnTop    = nullptr;
     QPushButton* m_btnSide   = nullptr;
     QPushButton* m_btnFloor  = nullptr;
+    QWidget*     m_edgeLeft  = nullptr;
+    std::vector<QWidget*> m_edgeRight;
     QPushButton* m_btnLight  = nullptr;
     QPushButton* m_btnIk     = nullptr;
     QPushButton* m_btnSection = nullptr;

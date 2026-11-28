@@ -92,6 +92,12 @@
         <file alias="icons/layout-template.svg">resources/icons/layout-template.svg</file>
         <file alias="icons/list-ordered.svg">resources/icons/list-ordered.svg</file>
         <file alias="icons/list-tree.svg">resources/icons/list-tree.svg</file>
+        <file alias="icons/panel-left-close.svg">resources/icons/panel-left-close.svg</file>
+        <file alias="icons/panel-left-open.svg">resources/icons/panel-left-open.svg</file>
+        <file alias="icons/panel-right-close.svg">resources/icons/panel-right-close.svg</file>
+        <file alias="icons/panel-right-open.svg">resources/icons/panel-right-open.svg</file>
+        <file alias="icons/panel-bottom-close.svg">resources/icons/panel-bottom-close.svg</file>
+        <file alias="icons/panel-bottom-open.svg">resources/icons/panel-bottom-open.svg</file>
         <file alias="icons/lock.svg">resources/icons/lock.svg</file>
         <file alias="icons/log-in.svg">resources/icons/log-in.svg</file>
         <file alias="icons/log-out.svg">resources/icons/log-out.svg</file>

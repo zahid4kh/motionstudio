@@ -301,6 +301,11 @@ void MainWindow::buildViewMenu() {
         a->setEnabled(true);   // Qt disables it for docks without DockWidgetClosable
         view->addAction(a);
     }
+    for (auto [dock, key] : {std::pair{m_hierarchyDock, "Ctrl+1"}, std::pair{m_propertiesDock, "Ctrl+2"}}) {
+        dock->toggleViewAction()->setShortcut(QKeySequence(key));
+        dock->toggleViewAction()->setShortcutContext(Qt::ApplicationShortcut);
+        addAction(dock->toggleViewAction());
+    }
     m_automationDock->toggleViewAction()->setShortcut(QKeySequence("Ctrl+J"));
     m_automationDock->toggleViewAction()->setShortcutContext(Qt::ApplicationShortcut);
     addAction(m_automationDock->toggleViewAction());   // so Ctrl+J also works from floating panels
@@ -606,6 +611,17 @@ QDockWidget* MainWindow::makeDock(const QString& title, const QString& icon, QWi
     floatBtn->setToolTip("Float / dock this panel");
     connect(floatBtn, &QToolButton::clicked, d, [d]{ d->setFloating(!d->isFloating()); });
     h->addWidget(floatBtn);
+    // Collapse: hides the panel; the viewport's corner button (or the View
+    // menu) brings it back
+    auto* hideBtn = new QToolButton;
+    hideBtn->setObjectName("islandButton");
+    hideBtn->setIcon(Theme::icon(area == Qt::LeftDockWidgetArea ? "panel-left-close"
+                                 : area == Qt::RightDockWidgetArea ? "panel-right-close" : "panel-bottom-close",
+                                 Theme::Tint::Muted));
+    hideBtn->setIconSize(QSize(14, 14));
+    hideBtn->setToolTip("Collapse this panel");
+    connect(hideBtn, &QToolButton::clicked, d, &QDockWidget::hide);
+    h->addWidget(hideBtn);
     d->setTitleBarWidget(header);
 
     auto* body = new QWidget;
@@ -705,6 +721,52 @@ void MainWindow::buildDocks() {
         if (setPivot) j->pivot = localPivot;
         emit m_scene->objectChanged(objectId);
     });
+
+    buildPanelToggles();
+}
+
+// Expand / collapse buttons for the panels in the viewport's top corners
+// (Hierarchy left; Automation and Properties right), so a collapsed panel is
+// one click away. Hierarchy and Properties remember whether they were open.
+void MainWindow::buildPanelToggles() {
+    const struct { QDockWidget* dock; const char* name; const char* key; const char* shortcut; } panels[] = {
+        {m_hierarchyDock,  "Hierarchy",  "hierarchy",  "Ctrl+1"},
+        {m_automationDock, "Automation", "",           "Ctrl+J"},
+        {m_propertiesDock, "Properties", "properties", "Ctrl+2"},
+    };
+    QWidget* left = nullptr;
+    std::vector<QWidget*> right;
+    for (const auto& p : panels) {
+        QDockWidget* dock = p.dock;
+        const QString base = dock == m_hierarchyDock ? "panel-left" : dock == m_propertiesDock ? "panel-right" : "panel-bottom";
+        auto* b = new QPushButton;
+        b->setObjectName("viewButton");
+        b->setFixedSize(30, 26);
+        b->setIconSize(QSize(16, 16));
+        b->setCursor(Qt::PointingHandCursor);
+        const QString name = p.name, shortcut = p.shortcut;
+        // `open` from the action: toggled() comes before the dock changes
+        auto update = [b, base, name, shortcut](bool open) {
+            b->setIcon(Theme::icon(base + (open ? "-close" : "-open")));
+            b->setToolTip(QString("%1 %2  (%3)").arg(open ? "Collapse" : "Expand", name, shortcut));
+        };
+        connect(b, &QPushButton::clicked, dock, [dock] {
+            dock->setVisible(dock->isHidden());
+            if (!dock->isHidden()) dock->raise();
+        });
+        connect(dock->toggleViewAction(), &QAction::toggled, b, update);
+        connect(Theme::notifier(), &Theme::Notifier::changed, b, [update, dock] { update(!dock->isHidden()); });
+        if (*p.key) {
+            const QString key = QString("ui/panels/") + p.key;
+            if (!QSettings("MotionStudio", "MotionStudio").value(key, true).toBool()) dock->hide();
+            connect(dock->toggleViewAction(), &QAction::toggled, this, [key](bool open) {
+                QSettings("MotionStudio", "MotionStudio").setValue(key, open);
+            });
+        }
+        update(!dock->isHidden());
+        if (dock == m_hierarchyDock) left = b; else right.push_back(b);
+    }
+    m_viewport->setEdgeButtons(left, right);
 }
 
 // ── Status bar ────────────────────────────────────────────────────────────────

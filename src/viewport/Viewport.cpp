@@ -451,14 +451,33 @@ void Viewport::resizeGL(int w, int h) {
     repositionOverlays();
 }
 
+void Viewport::setEdgeButtons(QWidget* left, const std::vector<QWidget*>& right) {
+    m_edgeLeft = left;
+    m_edgeRight = right;
+    if (left) { left->setParent(this); left->show(); left->raise(); }
+    for (QWidget* w : right) { w->setParent(this); w->show(); w->raise(); }
+    repositionOverlays();
+}
+
 void Viewport::repositionOverlays() {
     const int mg = 10, gap = 4;
     int x = mg;
+    if (m_edgeLeft) {
+        m_edgeLeft->move(x, mg);
+        x += m_edgeLeft->width() + 3 * gap;
+    }
     for (auto* btn : {m_btnFront, m_btnTop, m_btnSide}) {
         btn->move(x, mg);
         x += btn->width() + gap;
     }
-    m_btnFloor->move(m_vpW - m_btnFloor->width() - mg, mg);
+    int right = m_vpW - mg;
+    for (auto it = m_edgeRight.rbegin(); it != m_edgeRight.rend(); ++it) {
+        right -= (*it)->width();
+        (*it)->move(right, mg);
+        right -= gap;
+    }
+    if (!m_edgeRight.empty()) right -= 2 * gap;
+    m_btnFloor->move(right - m_btnFloor->width(), mg);
     m_btnLight->move(m_btnFloor->x() - m_btnLight->width() - gap, mg);
     m_btnSection->move(m_btnLight->x() - m_btnSection->width() - gap, mg);
     m_btnIk->move(m_btnSection->x() - m_btnIk->width() - gap, mg);
