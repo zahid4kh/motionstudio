@@ -26,6 +26,7 @@ struct UA_Server;
 //     Sequences/<sequence>/<field>    ns=1;s=PickPlace.running
 //     PartFlow/<source or sink>/<f>   ns=1;s=Feeder.count
 //     Simulation/Active|Running|Time  ns=1;s=/Simulation/Time
+//     Simulation/Play()|Pause()|Reset()  methods, as the toolbar buttons
 //
 // Bool → Boolean, Int → Int32, Real → Double. Only Input signals are
 // writable. A written value is held for that signal, like a PLC output, and
@@ -86,6 +87,7 @@ public:
     double readNode(const QString& nodeId, SignalType* type, bool* ok) const;
     bool   writeNode(const QString& nodeId, double v);
     void   logged(int level, const QString& message);
+    void   simulationCommand(const QString& name);   // Play, Pause, Reset
 
 private:
     SceneGraph*       m_scene;

@@ -123,6 +123,15 @@ bool OpcUaServer::writeNode(const QString& nodeId, double v) {
     return true;
 }
 
+void OpcUaServer::simulationCommand(const QString& name) {
+    // Not from inside the server's callback: starting rebuilds nodes
+    QTimer::singleShot(0, m_sim, [sim = m_sim, name] {
+        if (name == "Play") sim->play();
+        else if (name == "Pause") sim->pause();
+        else if (name == "Reset") sim->reset();
+    });
+}
+
 void OpcUaServer::applyHeld() {
     AutomationEngine* a = m_sim->automation();
     if (!a->isActive()) return;
@@ -207,6 +216,13 @@ UA_StatusCode writeCallback(UA_Server*, const UA_NodeId*, void*, const UA_NodeId
     if (!numberOf(value->value, &v)) return UA_STATUSCODE_BADTYPEMISMATCH;
     auto* self = static_cast<OpcUaServer*>(nodeContext);
     return self->writeNode(idOf(nodeId), v) ? UA_STATUSCODE_GOOD : UA_STATUSCODE_BADNOTWRITABLE;
+}
+
+UA_StatusCode methodCallback(UA_Server*, const UA_NodeId*, void*, const UA_NodeId* methodId, void* methodContext,
+                             const UA_NodeId*, void*, size_t, const UA_Variant*, size_t, UA_Variant*) {
+    const QString id = idOf(methodId);
+    static_cast<OpcUaServer*>(methodContext)->simulationCommand(id.mid(id.lastIndexOf('/') + 1));
+    return UA_STATUSCODE_GOOD;
 }
 
 void logCallback(void* context, UA_LogLevel level, UA_LogCategory, const char* msg, va_list args) {
@@ -299,6 +315,10 @@ bool OpcUaServer::start(quint16 port, const QHostAddress& address) {
     UA_String_clear(&config.buildInfo.productUri);
     config.buildInfo.productUri = UA_STRING_ALLOC(kNamespaceUri);
 
+    // Subscriptions as fast as the scan (16 ms), not open62541's 100 ms floor
+    config.publishingIntervalLimits.min = 10.0;
+    config.samplingIntervalLimits.min = 10.0;
+
     m_server = UA_Server_newWithConfig(&config);
     if (!m_server) {
         m_error = "Can't create the OPC UA server";
@@ -320,6 +340,24 @@ bool OpcUaServer::start(quint16 port, const QHostAddress& address) {
     m_held.clear();
     m_sessions = 0;
     syncAddressSpace();
+    // Simulation/Play, Pause, Reset: what the toolbar does, for clients
+    // driving a headless server
+    for (const char* name : {"Play", "Pause", "Reset"}) {
+        UA_MethodAttributes attr = UA_MethodAttributes_default;
+        attr.displayName = UA_LOCALIZEDTEXT_ALLOC("", name);
+        attr.description = UA_LOCALIZEDTEXT_ALLOC("en", QString("%1 the simulation, as the toolbar button does").arg(name).toUtf8().constData());
+        attr.executable = true;
+        attr.userExecutable = true;
+        UA_NodeId nid = stringId(m_ns, QString("/Simulation/") + name);
+        UA_NodeId parent = stringId(m_ns, "/Simulation");
+        UA_QualifiedName browse = UA_QUALIFIEDNAME_ALLOC(m_ns, name);
+        UA_Server_addMethodNode(m_server, nid, parent, UA_NODEID_NUMERIC(0, UA_NS0ID_HASCOMPONENT), browse, attr,
+                                methodCallback, 0, nullptr, 0, nullptr, this, nullptr);
+        UA_MethodAttributes_clear(&attr);
+        UA_QualifiedName_clear(&browse);
+        UA_NodeId_clear(&parent);
+        UA_NodeId_clear(&nid);
+    }
     m_timer = new QTimer(this);
     m_timer->setTimerType(Qt::PreciseTimer);
     connect(m_timer, &QTimer::timeout, this, &OpcUaServer::iterate);

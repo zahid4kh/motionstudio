@@ -1871,6 +1871,21 @@ TEST(opcUaServerPublishesSymbolsAndHoldsInputs) {
     });
     CHECK(names.contains("Start") && names.contains("Extra") && !names.contains("Speed"));
 
+    // Simulation/Play and Reset, as the toolbar does
+    auto call = [&](const char* method) {
+        UA_StatusCode crc = UA_STATUSCODE_BAD;
+        onClientThread([&] {
+            crc = UA_Client_call(client, UA_NODEID_STRING(1, const_cast<char*>("/Simulation")),
+                                 UA_NODEID_STRING(1, const_cast<char*>(method)), 0, nullptr, nullptr, nullptr);
+        });
+        for (int i = 0; i < 5; ++i) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        return crc;
+    };
+    CHECK(call("/Simulation/Play") == UA_STATUSCODE_GOOD);
+    CHECK(sim.isRunning() && sim.automation()->isActive());
+    CHECK(call("/Simulation/Reset") == UA_STATUSCODE_GOOD);
+    CHECK(!sim.automation()->isActive());
+
     onClientThread([&] { UA_Client_disconnect(client); });
     UA_Client_delete(client);
 
