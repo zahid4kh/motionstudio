@@ -199,6 +199,7 @@ void OpcUaClientPanel::onConnection(bool connected, const QString& message) {
     m_watch->setRowCount(0);
     m_types.clear();
     m_watchAllPending.clear();
+    m_restoring.clear();
     if (!connected) {
         setStatus(message.toHtmlEscaped(), message == "Disconnected" ? "muted" : "danger");
         m_startLocal->setVisible(message.startsWith("Nothing answers") && m_localServer && localPort()
@@ -214,14 +215,22 @@ void OpcUaClientPanel::onConnection(bool connected, const QString& message) {
     root->setIcon(0, Theme::icon("boxes"));
     root->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
     root->setExpanded(true);
-    // Watch what was watched before; a fresh MotionStudio connection watches its signals
-    if (m_watchIds.isEmpty() && m_client.motionStudioNamespace() >= 0) {
-        const QString signalsId = QString("ns=%1;s=/Signals").arg(m_client.motionStudioNamespace());
-        m_watchAllPending.insert(signalsId);
-        m_client.browse(signalsId);
+    // Watch what was watched before; values this server doesn't have (another
+    // project's) are skipped quietly and stay in the list for when it does.
+    // A MotionStudio connection with nothing to show watches its signals.
+    if (m_watchIds.isEmpty()) watchSignals();
+    for (const QString& id : m_watchIds) {
+        m_restoring.insert(id);
+        m_client.watch(id);
     }
-    for (const QString& id : m_watchIds) m_client.watch(id);
     updateControls();
+}
+
+void OpcUaClientPanel::watchSignals() {
+    if (m_client.motionStudioNamespace() < 0) return;
+    const QString signalsId = QString("ns=%1;s=/Signals").arg(m_client.motionStudioNamespace());
+    m_watchAllPending.insert(signalsId);
+    m_client.browse(signalsId);
 }
 
 // ── Browsing ─────────────────────────────────────────────────────────────────
@@ -299,7 +308,13 @@ int OpcUaClientPanel::rowOf(const QString& nodeId) const {
 }
 
 void OpcUaClientPanel::onWatched(const QString& nodeId, const QString& name, bool writable, const QString& error) {
+    const bool restored = m_restoring.remove(nodeId);
     if (!error.isEmpty()) {
+        if (restored && error.contains("BadNodeIdUnknown")) {
+            // Not on this server (another project's value): skip it quietly
+            if (m_restoring.isEmpty() && m_watch->rowCount() == 0) watchSignals();
+            return;
+        }
         m_watchIds.removeAll(nodeId);
         saveWatchList();
         setStatus(QString("Can't watch %1: %2").arg(nodeId, error).toHtmlEscaped(), "danger");

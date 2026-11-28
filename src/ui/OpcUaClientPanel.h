@@ -34,6 +34,7 @@ private:
     void onValue(const QString& nodeId, const QVariant& value, const QString& type, const QString& status);
     void onItemChanged(QTableWidgetItem* item);
     void addWatch(const QString& nodeId);
+    void watchSignals();
     void removeSelectedWatches();
     void watchAllBelow(QTreeWidgetItem* item);
     void treeMenu(const QPoint& pos);
@@ -58,5 +59,6 @@ private:
     QStringList   m_watchIds;                 // in table order, kept across reconnects
     QHash<QString, QString> m_types;          // node id → OPC UA type of its last value
     QSet<QString> m_watchAllPending;          // folders whose variables to watch once browsed
+    QSet<QString> m_restoring;                // saved watches asked for on connecting, not answered yet
     bool          m_updating = false;
 };
