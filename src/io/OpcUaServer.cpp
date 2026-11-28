@@ -267,7 +267,8 @@ OpcUaServer::OpcUaServer(SceneGraph* scene, SimulationEngine* sim, QObject* pare
     });
 }
 
-OpcUaServer::~OpcUaServer() { stop(); }
+// No signals while being destroyed: their receivers may already be gone
+OpcUaServer::~OpcUaServer() { blockSignals(true); stop(); }
 
 bool OpcUaServer::start(quint16 port, const QHostAddress& address) {
     stop();
