@@ -3,6 +3,8 @@
 #include "ui/ValueRecorder.h"
 #include "ui/ModbusDialog.h"
 #include "io/ModbusServer.h"
+#include "io/OpcUaServer.h"
+#include "ui/OpcUaDialog.h"
 #include "io/ApiServer.h"
 #include "ui/ApiServerDialog.h"
 #include "scene/SceneMerge.h"
@@ -343,6 +345,8 @@ void MainWindow::buildToolsMenu() {
     tools->addAction(m_valueRecorder->action());
     tools->addSeparator();
     tools->addAction(Theme::icon("network"), "External &I/O (Modbus TCP)…", this, &MainWindow::openExternalIo);
+    tools->addAction(Theme::icon("link"), "&OPC UA Server…", this, &MainWindow::openOpcUa)
+        ->setToolTip("Let a PLC, an HMI or any OPC UA client read and write the model's signals");
     tools->addAction(Theme::icon("square-terminal"), "Robot &API (Python, C++, Kotlin)…", this, &MainWindow::openRobotApi)
         ->setToolTip("Control robots and stations from your own programs");
 }
@@ -412,6 +416,20 @@ void MainWindow::updateModbusLabel() {
     m_modbusLabel->setText(QString("Modbus :%1 · %2 client%3").arg(m_modbus->port())
                                .arg(m_modbus->clientCount()).arg(m_modbus->clientCount() == 1 ? "" : "s"));
     m_modbusLabel->show();
+}
+
+void MainWindow::openOpcUa() {
+    OpcUaDialog dlg(m_scene, m_opcua, this);
+    dlg.exec();
+    updateOpcUaLabel();
+}
+
+void MainWindow::updateOpcUaLabel() {
+    if (!m_opcua->isListening()) { m_opcuaLabel->hide(); return; }
+    const int n = m_opcua->sessionCount();
+    m_opcuaLabel->setText(n ? QString("OPC UA :%1 · %2 session%3").arg(m_opcua->port()).arg(n).arg(n == 1 ? "" : "s")
+                            : QString("OPC UA :%1").arg(m_opcua->port()));
+    m_opcuaLabel->show();
 }
 
 void MainWindow::openRobotApi() {
@@ -781,6 +799,14 @@ void MainWindow::buildStatusBar() {
     connect(m_modbus, &ModbusServer::clientsChanged, this, &MainWindow::updateModbusLabel);
     ModbusDialog::restore(m_modbus);
     updateModbusLabel();
+    m_opcuaLabel = new QLabel;
+    m_opcuaLabel->setToolTip("The OPC UA server is running (Tools › OPC UA Server)");
+    m_opcuaLabel->hide();
+    statusBar()->addPermanentWidget(m_opcuaLabel);
+    m_opcua = new OpcUaServer(m_scene, m_sim, this);
+    connect(m_opcua, &OpcUaServer::sessionsChanged, this, &MainWindow::updateOpcUaLabel);
+    OpcUaDialog::restore(m_opcua);
+    updateOpcUaLabel();
     m_apiLabel = new QLabel;
     m_apiLabel->setToolTip("Programs can control the model through the robot API (Tools › Robot API)");
     m_apiLabel->hide();

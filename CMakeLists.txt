@@ -155,6 +155,7 @@ set(SOURCES
     src/ui/TimelineBar.cpp
     src/ui/ValueRecorder.cpp
     src/ui/ModbusDialog.cpp
+    src/ui/OpcUaDialog.cpp
     src/ui/ApiServerDialog.cpp
     src/ui/robot/RobotSketch.cpp
     src/ui/robot/RobotAnalysisPanel.cpp

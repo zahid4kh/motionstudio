@@ -75,10 +75,12 @@ private:
     void buildHelpMenu();
     void buildToolsMenu();
     void openExternalIo();
+    void openOpcUa();
     void openRobotBuilder();
     void openHumanoidBuilder();
     void openRobotAnalyzer(int objectId);
     void updateModbusLabel();
+    void updateOpcUaLabel();
     void openRobotApi();
     void updateApiLabel();
     void buildStatusBar();
@@ -107,6 +109,8 @@ private:
     class ValueRecorder* m_valueRecorder = nullptr;   // Record Values
     class ModbusServer* m_modbus   = nullptr;
     QLabel*  m_modbusLabel = nullptr;   // status bar: server state
+    class OpcUaServer* m_opcua = nullptr;
+    QLabel*  m_opcuaLabel = nullptr;
     class ApiServer* m_api = nullptr;   // the robot API (Tools › Robot API)
     QLabel*  m_apiLabel = nullptr;
     class RobotAnalyzerDialog* m_robotAnalyzer = nullptr;   // Tools › Analyze Robot (non-modal, reused)
