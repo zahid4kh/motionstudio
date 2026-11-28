@@ -21,6 +21,7 @@
 #include "serialization/ProjectSerializer.h"
 #include "scene/Interference.h"
 #include "io/ModbusServer.h"
+#include "io/OpcUaServer.h"
 #include "io/ApiServer.h"
 #include "scene/SceneMerge.h"
 #include "scene/Assembly.h"
@@ -40,6 +41,13 @@
 #include <QElapsedTimer>
 #include <QTcpSocket>
 #include <cstring>
+#include <atomic>
+#include <thread>
+#ifdef OPCUA_ENABLED
+#include <open62541/client_config_default.h>
+#include <open62541/client_highlevel.h>
+#include <open62541/plugin/log_stdout.h>
+#endif
 
 namespace {
 
@@ -1704,6 +1712,176 @@ TEST(modbusServerReadsAndWritesSignals) {
     roundTrip(g, h);
     CHECK(h.findSignal("Extra")->ioAddress == 13);
 }
+
+// ── OPC UA ──────────────────────────────────────────────────────────────────
+
+#ifdef OPCUA_ENABLED
+// Runs `fn` (blocking open62541 client calls) on a thread while this thread
+// pumps events, so the server, iterated from a timer here, can answer
+void onClientThread(const std::function<void()>& fn) {
+    std::atomic<bool> done{false};
+    std::thread th([&] { fn(); done = true; });
+    QElapsedTimer t;
+    t.start();
+    while (!done && t.elapsed() < 10000) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    th.join();
+}
+
+TEST(opcUaServerPublishesSymbolsAndHoldsInputs) {
+    SceneGraph g;
+    auto sig = [&](const char* name, SignalKind k, SignalType t, const char* expr = "", double init = 0) {
+        Signal s;
+        s.name = name; s.kind = k; s.type = t; s.expression = expr; s.initialValue = init;
+        return g.addSignal(s);
+    };
+    sig("Start", SignalKind::Input, SignalType::Bool);
+    const int speedId = sig("Speed", SignalKind::Input, SignalType::Real, "", 1.5);
+    sig("Running", SignalKind::Derived, SignalType::Bool, "Start");
+    sig("Count", SignalKind::Internal, SignalType::Int, "", -7);
+    CHECK(AutomationEngine::validateAll(g).isEmpty());
+
+    // The node list: symbol names as ids, only inputs writable
+    const auto nodes = OpcUaServer::buildNodes(g);
+    auto node = [&](const QString& id) {
+        for (const auto& n : nodes) if (n.nodeId == id) return n;
+        return OpcUaServer::Node{};
+    };
+    CHECK(node("Start").path == "Signals/Start" && node("Start").writable);
+    CHECK(!node("Running").writable && !node("Count").writable);
+    CHECK(node("Count").type == SignalType::Int);
+    CHECK(node("/Simulation/Time").path == "Simulation/Time");
+    const QString csv = OpcUaServer::nodeListCsv(g);
+    CHECK(csv.contains("\"ns=1;s=Start\",\"MotionStudio/Signals/Start\",Boolean,ReadWrite"));
+    CHECK(csv.contains("\"ns=1;s=Count\",\"MotionStudio/Signals/Count\",Int32,Read"));
+    {   // Actuators: <Folder>/<owner>/<field>, the symbol as the node id
+        SceneGraph r;
+        robot::build(r, robot::presets().front().spec);
+        const QString name = r.getMotor(r.motorIdsSorted().front())->name;
+        bool found = false;
+        for (const auto& n : OpcUaServer::buildNodes(r))
+            if (n.nodeId == name + ".pos") found = n.path == "Actuators/" + name + "/pos" && n.type == SignalType::Real && !n.writable;
+        CHECK(found);
+    }
+
+    SimulationEngine sim(&g);
+    OpcUaServer server(&g, &sim);
+    const quint16 port = 48431;
+    CHECK(server.start(port));
+    CHECK(server.isListening());
+
+    UA_ClientConfig cc;
+    std::memset(&cc, 0, sizeof cc);
+    cc.logging = UA_Log_Stdout_new(UA_LOGLEVEL_ERROR);
+    UA_ClientConfig_setDefault(&cc);
+    UA_Client* client = UA_Client_newWithConfig(&cc);
+    const std::string url = "opc.tcp://localhost:" + std::to_string(port);
+    UA_StatusCode rc = UA_STATUSCODE_BAD;
+    onClientThread([&] { rc = UA_Client_connect(client, url.c_str()); });
+    CHECK(rc == UA_STATUSCODE_GOOD);
+    for (int i = 0; i < 20; ++i) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    CHECK(server.sessionCount() == 1);
+
+    // Reads a scalar as a double (nan when it fails), and its type
+    auto read = [&](const char* id, const UA_DataType** type = nullptr) {
+        double out = std::nan("");
+        onClientThread([&] {
+            UA_Variant v;
+            UA_Variant_init(&v);
+            if (UA_Client_readValueAttribute(client, UA_NODEID_STRING(1, const_cast<char*>(id)), &v) == UA_STATUSCODE_GOOD
+                && UA_Variant_isScalar(&v)) {
+                if (type) *type = v.type;
+                if (v.type == &UA_TYPES[UA_TYPES_BOOLEAN]) out = *static_cast<UA_Boolean*>(v.data) ? 1 : 0;
+                else if (v.type == &UA_TYPES[UA_TYPES_INT32]) out = *static_cast<UA_Int32*>(v.data);
+                else if (v.type == &UA_TYPES[UA_TYPES_DOUBLE]) out = *static_cast<UA_Double*>(v.data);
+            }
+            UA_Variant_clear(&v);
+        });
+        return out;
+    };
+    auto write = [&](const char* id, const void* value, int uaType) {
+        UA_StatusCode wrc = UA_STATUSCODE_BAD;
+        onClientThread([&] {
+            UA_Variant v;
+            UA_Variant_setScalar(&v, const_cast<void*>(value), &UA_TYPES[uaType]);
+            wrc = UA_Client_writeValueAttribute(client, UA_NODEID_STRING(1, const_cast<char*>(id)), &v);
+        });
+        return wrc;
+    };
+
+    // Stopped: initial values, typed
+    const UA_DataType* type = nullptr;
+    CHECK_NEAR(read("Speed", &type), 1.5, 1e-12);
+    CHECK(type == &UA_TYPES[UA_TYPES_DOUBLE]);
+    CHECK(read("Count", &type) == -7.0);
+    CHECK(type == &UA_TYPES[UA_TYPES_INT32]);
+    CHECK(read("/Simulation/Active") == 0.0);
+
+    // A write while stopped is held and applied when the simulation starts
+    const UA_Boolean on = true;
+    CHECK(write("Start", &on, UA_TYPES_BOOLEAN) == UA_STATUSCODE_GOOD);
+    CHECK(read("Start") == 1.0);
+    CHECK(write("Running", &on, UA_TYPES_BOOLEAN) != UA_STATUSCODE_GOOD);   // not an input
+    sim.step();
+    sim.step();
+    CHECK(sim.automation()->value("Start") == 1.0);
+    CHECK(read("Running") == 1.0);
+    CHECK(read("/Simulation/Active") == 1.0);
+    CHECK(read("/Simulation/Time") > 0.0);
+
+    const UA_Double speed = 2.5;
+    CHECK(write("Speed", &speed, UA_TYPES_DOUBLE) == UA_STATUSCODE_GOOD);
+    sim.step();
+    CHECK_NEAR(sim.automation()->value("Speed"), 2.5, 1e-12);
+
+    // Reset and start again: the controller's outputs are still there
+    sim.reset();
+    sim.step();
+    sim.step();
+    CHECK(sim.automation()->value("Start") == 1.0);
+    CHECK_NEAR(sim.automation()->value("Speed"), 2.5, 1e-12);
+    sim.reset();
+
+    // The address space follows the definitions
+    sig("Extra", SignalKind::Input, SignalType::Int, "", 4);
+    g.removeSignal(speedId);
+    for (int i = 0; i < 5; ++i) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    CHECK(read("Extra", &type) == 4.0);
+    CHECK(type == &UA_TYPES[UA_TYPES_INT32]);
+    CHECK(std::isnan(read("Speed")));
+    CHECK(read("Start") == 1.0);                     // unchanged node, still held
+
+    // Browse MotionStudio/Signals
+    QStringList names;
+    onClientThread([&] {
+        UA_BrowseRequest req;
+        UA_BrowseRequest_init(&req);
+        req.requestedMaxReferencesPerNode = 0;
+        req.nodesToBrowse = UA_BrowseDescription_new();
+        req.nodesToBrowseSize = 1;
+        req.nodesToBrowse[0].nodeId = UA_NODEID_STRING_ALLOC(1, "/Signals");
+        req.nodesToBrowse[0].resultMask = UA_BROWSERESULTMASK_ALL;
+        UA_BrowseResponse resp = UA_Client_Service_browse(client, req);
+        for (size_t i = 0; i < resp.resultsSize; ++i)
+            for (size_t j = 0; j < resp.results[i].referencesSize; ++j) {
+                const UA_String& n = resp.results[i].references[j].browseName.name;
+                names << QString::fromUtf8(reinterpret_cast<const char*>(n.data), int(n.length));
+            }
+        UA_BrowseRequest_clear(&req);
+        UA_BrowseResponse_clear(&resp);
+    });
+    CHECK(names.contains("Start") && names.contains("Extra") && !names.contains("Speed"));
+
+    onClientThread([&] { UA_Client_disconnect(client); });
+    UA_Client_delete(client);
+
+    // A taken port fails with a message
+    OpcUaServer other(&g, &sim);
+    CHECK(!other.start(port));
+    CHECK(!other.lastError().isEmpty());
+    server.stop();
+    CHECK(!server.isListening());
+}
+#endif
 
 // ── Recording ───────────────────────────────────────────────────────────────
 

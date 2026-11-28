@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(MotionStudio VERSION 0.1.0 LANGUAGES CXX)
+project(MotionStudio VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,6 +49,35 @@ else()
     set(OCCT_FOUND FALSE)
 endif()
 
+# open62541 — the OPC UA server (Tools › OPC UA). Optional, on by default:
+# fetched and built as a static library with only what the server needs
+# (no encryption, so no system dependencies). Off: OPC UA compiles out.
+option(MOTIONSTUDIO_OPCUA "Build the OPC UA server (fetches open62541)" ON)
+if(MOTIONSTUDIO_OPCUA)
+    set(UA_ENABLE_ENCRYPTION OFF CACHE STRING "" FORCE)
+    set(UA_ENABLE_PUBSUB OFF CACHE BOOL "" FORCE)
+    set(UA_ENABLE_PUBSUB_INFORMATIONMODEL OFF CACHE BOOL "" FORCE)
+    set(UA_ENABLE_HISTORIZING OFF CACHE BOOL "" FORCE)
+    set(UA_ENABLE_DA OFF CACHE BOOL "" FORCE)
+    set(UA_ENABLE_DIAGNOSTICS OFF CACHE BOOL "" FORCE)
+    set(UA_ENABLE_JSON_ENCODING OFF CACHE BOOL "" FORCE)
+    set(UA_ENABLE_MQTT OFF CACHE BOOL "" FORCE)
+    set(UA_NAMESPACE_ZERO REDUCED CACHE STRING "" FORCE)
+    set(UA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(UA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+    set(UA_MULTITHREADING 0 CACHE STRING "" FORCE)
+    set(UA_LOGLEVEL 300 CACHE STRING "" FORCE)
+    FetchContent_Declare(
+        open62541
+        GIT_REPOSITORY https://github.com/open62541/open62541.git
+        GIT_TAG        v1.4.16
+        GIT_SHALLOW    TRUE
+        EXCLUDE_FROM_ALL
+    )
+    FetchContent_MakeAvailable(open62541)
+    message(STATUS "OPC UA server enabled (open62541 v1.4.16)")
+endif()
+
 # Everything that does not need widgets or OpenGL: scene, automation,
 # physics, file I/O. The app and the (optional) tests link it.
 add_library(MotionStudioCore STATIC
@@ -71,6 +100,7 @@ add_library(MotionStudioCore STATIC
     src/serialization/ProjectSerializer.cpp
     src/import/StepImporter.cpp
     src/io/ModbusServer.cpp
+    src/io/OpcUaServer.cpp
     src/io/ApiServer.cpp
     src/io/RobotFormats.cpp
     src/io/ApiScene.cpp
@@ -86,6 +116,11 @@ target_link_libraries(MotionStudioCore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt
 if(MUJOCO_FOUND)
     target_link_libraries(MotionStudioCore PUBLIC mujoco)
     target_compile_definitions(MotionStudioCore PUBLIC MUJOCO_ENABLED)
+endif()
+
+if(MOTIONSTUDIO_OPCUA)
+    target_link_libraries(MotionStudioCore PRIVATE open62541::open62541)
+    target_compile_definitions(MotionStudioCore PUBLIC OPCUA_ENABLED)
 endif()
 
 if(OCCT_FOUND)
@@ -169,6 +204,10 @@ if(MOTIONSTUDIO_TESTS)
     add_executable(MotionStudioTests tests/main.cpp)
     target_link_libraries(MotionStudioTests PRIVATE MotionStudioCore)
     target_compile_definitions(MotionStudioTests PRIVATE MS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    if(MOTIONSTUDIO_OPCUA)
+        # The OPC UA test talks to the server with open62541's own client
+        target_link_libraries(MotionStudioTests PRIVATE open62541::open62541)
+    endif()
     if(OCCT_FOUND)
         # The STEP import test writes its own small assembly with OCCT
         target_include_directories(MotionStudioTests PRIVATE "${OCCT_INCLUDE_DIR}/opencascade")
