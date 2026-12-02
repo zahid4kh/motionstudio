@@ -97,7 +97,7 @@ Requirements:
 
 - CMake ≥ 3.20, a C++20 compiler
 - Qt 6 (Core, Gui, Widgets, OpenGL, OpenGLWidgets, Concurrent, Network, Xml)
-- Python 3 at build time: the OPC UA library ([open62541](https://www.open62541.org/)) is fetched and built by CMake (`-DMOTIONSTUDIO_OPCUA=OFF` leaves it out)
+- Python 3 at build time: the OPC UA library ([open62541](https://www.open62541.org/)) is fetched and built by CMake and linked into the app under its own license, MPL-2.0 (`-DMOTIONSTUDIO_OPCUA=OFF` leaves it out)
 - [MuJoCo 3.10.0](https://github.com/google-deepmind/mujoco/releases) extracted to `~/mujoco-3.10.0` (optional — without it the simulation is kinematic only)
 - OpenCASCADE (optional — enables STEP import): `libocct-data-exchange-dev`, `libocct-ocaf-dev`, `libocct-modeling-algorithms-dev`
 
