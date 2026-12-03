@@ -15,8 +15,20 @@
 #include "robot/RobotBuilder.h"
 #include "scene/SceneGraph.h"
 #include "serialization/ProjectSerializer.h"
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 namespace {
+
+#ifdef Q_OS_WIN
+// The server prints UTF-8 (›, ×): switch the console to it, and back on exit
+struct Utf8Console {
+    UINT previous = GetConsoleOutputCP();
+    Utf8Console() { SetConsoleOutputCP(CP_UTF8); }
+    ~Utf8Console() { if (previous) SetConsoleOutputCP(previous); }
+};
+#endif
 
 void print(const QString& s) {
     std::fputs(qPrintable(s + '\n'), stdout);
@@ -34,6 +46,9 @@ QString presetList() {
 } // namespace
 
 int main(int argc, char** argv) {
+#ifdef Q_OS_WIN
+    const Utf8Console utf8Console;
+#endif
     QCoreApplication app(argc, argv);
     app.setApplicationName("motionstudio-server");
     app.setApplicationVersion(MS_VERSION);

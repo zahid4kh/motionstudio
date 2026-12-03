@@ -397,7 +397,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       `QT_VERSION_CHECK(6, 8, 0)`, and keep the DWM call only if it isn't
       enough. Check that it doesn't fight the Fusion palette that `Theme`
       sets.
-- [ ] **Server console.** In `motionstudio-server`'s `main` under `Q_OS_WIN`,
+- [x] **Server console.** In `motionstudio-server`'s `main` under `Q_OS_WIN`,
       `SetConsoleOutputCP(CP_UTF8)`, so `›`/`×` print correctly.
 - [ ] **Paths.** Test projects and STEP files in folders with spaces and
       non-ASCII names (`C:\Users\Zähid\OneDrive\Dokumente\…`): open/save, Insert
