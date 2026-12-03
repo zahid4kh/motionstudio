@@ -566,9 +566,9 @@ TEST(ikReachesPoseWithOrientation) {
     CHECK(r.positionError < 1e-4f);
     CHECK(r.angleError < 0.05f);
     // Unreachable: 3 m away; the joints stay at the closest solution found
-    kin::Target far = kin::targetFrom(goal);
-    far.position = {3, 0, 0};
-    r = kin::solve(g, tool, joints, far);
+    kin::Target tooFar = kin::targetFrom(goal);
+    tooFar.position = {3, 0, 0};
+    r = kin::solve(g, tool, joints, tooFar);
     CHECK(!r.reached);
     CHECK(r.positionError > 1.5f && r.positionError < 2.5f);
     for (int jid : joints) CHECK(std::fabs(g.getJoint(jid)->currentValue) <= 170.001f);
@@ -3114,9 +3114,9 @@ TEST(apiMotionsMoveJointsAndLines) {
     CHECK(kin::toolFrame(g, b.tcp).column(3).toVector3D().distanceToPoint(before.column(3).toVector3D()) < 2e-4);
 
     // Out of reach fails when it starts, and cancels the queued motion behind it
-    AutomationEngine::MotionRequest far = lm;
-    far.goal.y = 5.0;
-    const int f1 = e.submitMotion(far), f2 = e.submitMotion(up);
+    AutomationEngine::MotionRequest tooFar = lm;
+    tooFar.goal.y = 5.0;
+    const int f1 = e.submitMotion(tooFar), f2 = e.submitMotion(up);
     e.scan(0.016);
     CHECK(e.motionStatus(f1).state == MS::Failed && e.motionStatus(f1).code == "out_of_reach");
     CHECK(e.motionStatus(f2).state == MS::Cancelled);
@@ -4183,12 +4183,12 @@ TEST(walkHumanoidPathTurnAndStop) {
     CHECK_NEAR(qRadiansToDegrees(p.heading), 90, 1e-3);
 
     // A long walk stopped: it finishes the step under way and brings its feet together
-    AutomationEngine::MotionRequest far = side;
-    far.walk.left = 0;
-    far.walk.turn = 0;
-    far.walk.forward = 5;
-    const int fid = e.submitMotion(far, &code, &err);
-    const int queued = e.submitMotion(far, &code, &err);
+    AutomationEngine::MotionRequest tooFar = side;
+    tooFar.walk.left = 0;
+    tooFar.walk.turn = 0;
+    tooFar.walk.forward = 5;
+    const int fid = e.submitMotion(tooFar, &code, &err);
+    const int queued = e.submitMotion(tooFar, &code, &err);
     for (int i = 0; i < 100; ++i) e.scan(0.016);
     CHECK(e.walks().size() == 1 && e.walks()[0].stepsDone >= 1);
     const int total = e.walks()[0].steps;
@@ -4294,15 +4294,15 @@ TEST(walkPatrolTemplateMakesALap) {
     e.scan(0.016);
     CHECK(e.walks().empty());                     // waits for Start
     e.setInput("Start", 1);
-    double far = 0;
+    double farthest = 0;
     for (int i = 0; i < 12000 && e.seqStatus(patrol).cycles < 1; ++i) {
         e.scan(0.016);
         const gait::Place p = placeNow(g, root);
-        far = std::max(far, std::hypot(p.x - 2, p.z - 2));
+        farthest = std::max(farthest, std::hypot(p.x - 2, p.z - 2));
     }
     CHECK(e.seqStatus(patrol).cycles >= 1);
     CHECK(e.warnings().isEmpty());
-    CHECK(far > 2.5);                              // it went round the spots
+    CHECK(farthest > 2.5);                            // it went round the spots
     const gait::Place end = placeNow(g, root);
     CHECK_NEAR(end.x, 0, 1e-3);
     CHECK_NEAR(end.z, 0, 1e-3);

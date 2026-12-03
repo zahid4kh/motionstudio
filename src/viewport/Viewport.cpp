@@ -1455,10 +1455,10 @@ void Viewport::drawKeyPoints(QPainter& p) {
     p.setRenderHint(QPainter::Antialiasing);
     for (int i = 0; i < (int)spts.size(); i++) {
         if (!spts[i].valid) continue;
-        bool near = (i == m_nearKeyPointIdx);
-        int r = near ? 7 : 5;
-        p.setPen(QPen(Theme::colors().info, near ? 2.0 : 1.5));
-        p.setBrush(near ? QColor(255, 220, 40, 235) : Theme::soft(Theme::colors().panel, 0.85));
+        bool isNear = (i == m_nearKeyPointIdx);
+        int r = isNear ? 7 : 5;
+        p.setPen(QPen(Theme::colors().info, isNear ? 2.0 : 1.5));
+        p.setBrush(isNear ? QColor(255, 220, 40, 235) : Theme::soft(Theme::colors().panel, 0.85));
         p.drawEllipse(spts[i].pos, r, r);
     }
 
