@@ -371,7 +371,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       (`n < 64`), so 1× is real time whatever the tick jitter. Results must stay
       deterministic: the scans still use fixed dt. Also `OpcUaClient`'s 10 ms
       timer. Test: 10 s of simulated time take 10 s ± 2% at 1×.
-- [ ] **Localhost 2-second delay.** When a server binds to localhost, also
+- [x] **Localhost 2-second delay.** When a server binds to localhost, also
       listen on `::1`: a second `QTcpServer` on `QHostAddress::LocalHostIPv6`
       (API, Modbus), and for OPC UA check what open62541 binds for `localhost`.
       Failure of the IPv6 listener must not fail the start (machines without
@@ -910,3 +910,7 @@ with the installed build:
   macros: never use them as identifiers.
 - The app sets the AppUserModelID `MotionStudio.MotionStudio`; the installer's
   Start menu shortcut must carry the same (`AppUserModelID:` in Inno's `[Icons]`).
+- `localhost` connects took 2.0 s on this laptop (Python and QTcpSocket alike);
+  with the `::1` twin listener (`src/io/LocalListen.h`) the API and Modbus take
+  ~11 ms. open62541 already binds every address `localhost` resolves to, so
+  OPC UA needed nothing (14 ms).

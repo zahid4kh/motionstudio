@@ -70,6 +70,7 @@ private:
     SceneGraph*       m_scene;
     SimulationEngine* m_sim;
     QTcpServer*       m_server = nullptr;
+    QTcpServer*       m_server6 = nullptr;   // ::1 too, when on localhost (LocalListen.h)
     std::vector<QTcpSocket*> m_clients;
     QHash<QTcpSocket*, QByteArray> m_buffers;
     QString           m_error;

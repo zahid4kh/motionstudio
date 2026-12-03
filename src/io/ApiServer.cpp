@@ -1,4 +1,5 @@
 #include "ApiServer.h"
+#include "LocalListen.h"
 #include "ApiCommon.h"
 #include "../automation/Kinematics.h"
 #include "../physics/SimulationEngine.h"
@@ -212,6 +213,8 @@ bool ApiServer::start(quint16 port, const QHostAddress& address) {
     m_error.clear();
     m_requests = 0;
     connect(m_server, &QTcpServer::newConnection, this, &ApiServer::onNewConnection);
+    m_server6 = locallisten::ipv6Twin(this, address, m_server->serverPort());
+    if (m_server6) connect(m_server6, &QTcpServer::newConnection, this, &ApiServer::onNewConnection);
     return true;
 }
 
@@ -230,6 +233,11 @@ void ApiServer::stop() {
         delete m_server;
         m_server = nullptr;
     }
+    if (m_server6) {
+        m_server6->close();
+        delete m_server6;
+        m_server6 = nullptr;
+    }
     if (had) emit clientsChanged(0);
 }
 
@@ -237,7 +245,9 @@ bool ApiServer::isListening() const { return m_server && m_server->isListening()
 quint16 ApiServer::port() const { return m_server ? m_server->serverPort() : 0; }
 
 void ApiServer::onNewConnection() {
-    while (QTcpSocket* s = m_server->nextPendingConnection()) {
+    auto* server = qobject_cast<QTcpServer*>(sender());
+    if (!server) return;
+    while (QTcpSocket* s = server->nextPendingConnection()) {
         s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
         m_clients.push_back(s);
         connect(s, &QTcpSocket::readyRead, this, [this, s] { onReadyRead(s); });

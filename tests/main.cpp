@@ -3278,6 +3278,36 @@ TEST(apiServerFindsRobots) {
     CHECK(byPath["Cell/Table"].tools.empty());   // not the robot's TCP next to it
 }
 
+namespace {
+// Milliseconds until a client asking for "localhost" is connected (-1: never)
+qint64 msToConnectToLocalhost(quint16 port) {
+    QTcpSocket sock;
+    QElapsedTimer t;
+    t.start();
+    sock.connectToHost("localhost", port);
+    while (sock.state() != QAbstractSocket::ConnectedState && t.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    return sock.state() == QAbstractSocket::ConnectedState ? t.elapsed() : -1;
+}
+} // namespace
+
+TEST(serversOnLocalhostAnswerAtOnce) {
+    // Windows tries ::1 first for "localhost" and retries a refused connect
+    // for 2 s, so a server on 127.0.0.1 listens on ::1 as well
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer api(&g, &sim);
+    CHECK(api.start(0));
+    const qint64 apiMs = msToConnectToLocalhost(api.port());
+    if (apiMs < 0 || apiMs > 500) std::printf("  API: %lld ms\n", static_cast<long long>(apiMs));
+    CHECK(apiMs >= 0 && apiMs < 500);
+    ModbusServer modbus(&g, &sim);
+    CHECK(modbus.start(0));
+    const qint64 modbusMs = msToConnectToLocalhost(modbus.port());
+    if (modbusMs < 0 || modbusMs > 500) std::printf("  Modbus: %lld ms\n", static_cast<long long>(modbusMs));
+    CHECK(modbusMs >= 0 && modbusMs < 500);
+}
+
 TEST(apiServerAnswersOverTcp) {
     SceneGraph g;
     const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));

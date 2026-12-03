@@ -1,4 +1,5 @@
 #include "ModbusServer.h"
+#include "LocalListen.h"
 #include "../scene/SceneGraph.h"
 #include "../physics/SimulationEngine.h"
 #include <QTcpServer>
@@ -142,6 +143,8 @@ bool ModbusServer::start(quint16 port, const QHostAddress& address) {
     m_requests = 0;
     m_holdingImage.clear();
     connect(m_server, &QTcpServer::newConnection, this, &ModbusServer::onNewConnection);
+    m_server6 = locallisten::ipv6Twin(this, address, m_server->serverPort());
+    if (m_server6) connect(m_server6, &QTcpServer::newConnection, this, &ModbusServer::onNewConnection);
     return true;
 }
 
@@ -159,6 +162,11 @@ void ModbusServer::stop() {
         m_server->deleteLater();
         m_server = nullptr;
     }
+    if (m_server6) {
+        m_server6->close();
+        m_server6->deleteLater();
+        m_server6 = nullptr;
+    }
     if (had) emit clientsChanged(0);
 }
 
@@ -166,7 +174,9 @@ bool ModbusServer::isListening() const { return m_server && m_server->isListenin
 quint16 ModbusServer::port() const { return m_server ? m_server->serverPort() : 0; }
 
 void ModbusServer::onNewConnection() {
-    while (QTcpSocket* s = m_server->nextPendingConnection()) {
+    auto* server = qobject_cast<QTcpServer*>(sender());
+    if (!server) return;
+    while (QTcpSocket* s = server->nextPendingConnection()) {
         m_clients.push_back(s);
         connect(s, &QTcpSocket::readyRead, this, [this, s] { onReadyRead(s); });
         connect(s, &QTcpSocket::disconnected, this, [this, s] {
