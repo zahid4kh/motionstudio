@@ -122,7 +122,8 @@ static int building(ms::Studio& studio) {
     CHECK(arm.path() == "Arm A");
     NEAR(arm.world().x, 1300, 1e-3);
     arm.setParent(cell.ref());
-    CHECK(arm.path() == "Cell/Arm A" && cell.children().size() == 2);
+    CHECK(arm.path() == "Cell/Arm A");
+    CHECK(cell.children().size() == 2);
 
     ms::JointOptions jo;
     jo.pivot = ms::Vec3{1000, 800, 0};

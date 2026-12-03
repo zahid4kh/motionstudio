@@ -597,7 +597,7 @@ Json op(const char* type) {
 
 // Objects
 
-#define OBJ(extra) Json(Json::Object{{"object", ref()}}) extra
+#define OBJ(...) Json(Json::Object{{"object", ref()}}) __VA_ARGS__
 
 std::string SceneObject::name() const { return conn_->call("object.get", OBJ())["name"].str(); }
 std::string SceneObject::type() const { return conn_->call("object.get", OBJ())["type"].str(); }
@@ -614,7 +614,9 @@ std::optional<Vec3> SceneObject::size() const {
 }
 std::vector<SceneObject> SceneObject::children() const {
     std::vector<SceneObject> out;
-    for (const Json& j : conn_->call("scene.objects", Json(Json::Object{{"under", ref()}, {"depth", 1}})).array())
+    // Keep the reply alive: a range-for over a temporary's array() dangles
+    const Json all = conn_->call("scene.objects", Json(Json::Object{{"under", ref()}, {"depth", 1}}));
+    for (const Json& j : all.array())
         out.push_back(SceneObject(conn_, int(j["id"].number()), j["path"].str()));
     return out;
 }
@@ -661,7 +663,8 @@ std::vector<Feature> SceneObject::features(const std::vector<std::string>& kinds
     if (minRadius) p.set("minRadius", *minRadius);
     if (maxRadius) p.set("maxRadius", *maxRadius);
     std::vector<Feature> out;
-    for (const Json& f : conn_->call("object.features", p)["features"].array()) {
+    const Json reply = conn_->call("object.features", p);
+    for (const Json& f : reply["features"].array()) {
         Feature e{f["object"].str(), f["kind"].str(), vecFrom(f["origin"]), vecFrom(f["axis"]), std::nullopt, std::nullopt};
         if (f.has("radius")) e.radius = f["radius"].number();
         if (f.has("length")) e.length = f["length"].number();
@@ -804,7 +807,8 @@ std::vector<SceneObject> Scene::objects(const std::string& pattern, const std::s
     if (!type.empty()) p.set("type", type);
     if (depth >= 0) p.set("depth", depth);
     std::vector<SceneObject> out;
-    for (const Json& j : conn_->call("scene.objects", p).array())
+    const Json all = conn_->call("scene.objects", p);
+    for (const Json& j : all.array())
         out.push_back(SceneObject(conn_, int(j["id"].number()), j["path"].str()));
     return out;
 }
