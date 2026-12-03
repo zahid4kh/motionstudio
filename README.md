@@ -162,6 +162,8 @@ MotionStudio uses the official prebuilt **OpenCASCADE 7.9.3** for Windows:
 
 On Windows STEP import is a plugin, `MotionStudioStep.dll`, built next to the programs. The app loads it when STEP import is first used, so it starts without OpenCASCADE. A dev build finds OCCT's DLLs in the folders CMake found, without `PATH`. Set `MS_NO_DEV_OCCT=1` to see the app as a user without OpenCASCADE would. Release builds configure with `-DMOTIONSTUDIO_DEV_OCCT=OFF`. `-DMOTIONSTUDIO_STEP_PLUGIN=OFF` links OCCT in, as on Linux.
 
+Users get OpenCASCADE from inside the app: **Tools › STEP Import Support** (or the first STEP import) downloads the pinned version (`cmake/OcctRuntime.cmake`), checks its SHA-256 and installs the DLLs it needs into `%LOCALAPPDATA%\MotionStudio\components\occt\<version>`. `motionstudio-server` finds it there as well, or takes `--occt <dir>`. To use a mirror, set the `occt/downloadUrl` setting; the pinned hash still applies.
+
 The tests write their STEP files with OCCT directly, so to run `MotionStudioTests` put OCCT's DLL folders on `PATH`:
 - `%MS_OCCT_DIR%\win64\vc14\bin`;
 - under `3rdparty-vc14-64`, the `bin` folders of `tbb-…`, `jemalloc-…`, `freetype-…`, `freeimage-…` and `ffmpeg-…`, plus `openvr-…\bin\win64`.

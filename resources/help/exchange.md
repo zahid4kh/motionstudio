@@ -26,6 +26,22 @@ Identical parts are meshed once, several parts are meshed at the same time, and 
 
 A part that holds several bodies (NX and other CAD systems export whole machines that way) becomes one object per body, named as in the CAD file.
 
+### STEP import support
+
+STEP files are read by **OpenCASCADE**, a free CAD kernel. On Windows, MotionStudio installs it for you the first time you import a STEP file. It asks first, downloads it (about 250 MB, of which it keeps about 60 MB), and then carries on with the same file. No restart and no administrator rights are needed, and it is installed for your user only.
+
+**Tools › STEP Import Support…** shows where STEP import comes from and what you can do:
+
+- **Download and Install**: the same install, without importing a file. The download continues where it stopped if the connection drops. It is checked before anything is unpacked, so a damaged download is never installed.
+- **Use an Existing Installation…**: pick a folder that already holds OpenCASCADE (an extracted release, or its `bin` folder). It must be the version the dialog names. If it isn't, the dialog says what is wrong and changes nothing.
+- **Check Files**: confirms that every file STEP import needs is there.
+- **Repair**: installs it again when a file is missing or damaged.
+- **Remove**: deletes the copy MotionStudio installed. If STEP import has already been used in this session, the files stay until MotionStudio next starts.
+
+Behind a company proxy, the download uses the proxy settings Windows has. If the proxy asks for a password, MotionStudio can't answer it: ask your IT department, or use an existing installation. **Copy Details** puts the error on the clipboard for a support request.
+
+`motionstudio-server` uses the OpenCASCADE installed here too. Start it with `--occt <folder>` to use another one.
+
 **Organise the import** before you add joints. Each moving piece needs its own branch in the Hierarchy: the arm with everything it carries, the lift deck with its belt.
 
 - **Group** (Ctrl+G, or right-click in the Hierarchy) puts the selected parts into a new empty frame at their centre, under the parent they share. Nothing moves.
