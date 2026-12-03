@@ -1,0 +1,6 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/mcp">
+        <file alias="PROTOCOL.md">../api/PROTOCOL.md</file>
+    </qresource>
+</RCC>

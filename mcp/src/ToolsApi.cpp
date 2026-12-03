@@ -1,0 +1,543 @@
+// The tools that map onto robot API methods (api/PROTOCOL.md), by toolset.
+// Arguments are the method's params; descriptions say what the agent needs:
+// units, frames, what to call before and after.
+#include "Tools.h"
+
+namespace mcp {
+
+using namespace schema;
+
+namespace {
+
+// Common arguments
+const QJsonObject kRobot = str("The robot: its root object's name or path (scene_robots lists them).");
+const QJsonObject kTool = str("The tool (object name or path, looked up under the robot first). Default: the robot's only tool.");
+const QJsonObject kFrame = str("The frame: \"base\" (the robot's root, default), \"world\", \"tool\" (relative moves along the tool's own axes), or any object's name/path.");
+const QJsonObject kWait = boolean("Wait until the motion ends (default true; the answer comes when it is done, or after the wait limit with the motion id).");
+const QJsonObject kObject = str("The object: name, path (\"Cell/Robot\") or \"#id\".");
+const QJsonObject kPlaceFrame = str("Where coordinates are given: \"world\", or an object (its frame, without scale). Default: the parent's frame.");
+const QJsonObject kExpr = str("An expression in the automation's language and units (metres for slides, degrees for revolute joints, m/s for belts).");
+
+QJsonObject gaitProps() {
+    return QJsonObject{
+        {"stepLength", num("mm")}, {"sideStep", num("mm")}, {"stepHeight", num("mm")}, {"crouch", num("mm")},
+        {"sway", num("mm")}, {"turnPerStep", num("degrees")}, {"armSwing", num("degrees (0 keeps the arms still)")},
+        {"stepTime", num("seconds")}, {"speed", num("mm/s (sets the step time from the step length)")},
+        {"leftFoot", str("object name of the left foot, if not \"Left Foot\"")},
+        {"rightFoot", str("object name of the right foot, if not \"Right Foot\"")}};
+}
+
+T withGait(T t) {
+    const QJsonObject g = gaitProps();
+    for (auto it = g.begin(); it != g.end(); ++it) t.arg(it.key(), it.value().toObject());
+    return t;
+}
+
+std::vector<Tool> projectTools() {
+    return {
+        T("app_capabilities", "app.capabilities").set("project").readOnly()
+            .title("What MotionStudio can do")
+            .desc("Version, whether this is the app window or the headless engine, and which optional parts work: "
+                  "STEP import (OpenCASCADE), physics (MuJoCo), OPC UA, video export, plus every API method."),
+        T("app_message", "app.message").set("project").idempotent()
+            .title("Show a note in the app")
+            .desc("Shows a short note in the MotionStudio status bar, so the user sees what you are doing (\"Adding the conveyor\").")
+            .arg("text", str("At most 200 characters."), true),
+        T("scene_info", "scene.info").set("project").readOnly()
+            .title("Summary of the open scene")
+            .desc("The project file, the number of objects, the top-level objects, robots, joints with their actuators, "
+                  "and the names of signals, sensors, sequences, poses, sources, sinks and motions. Start here."),
+        T("scene_check", "scene.check").set("project").readOnly()
+            .title("Check the automation")
+            .desc("Validates the scene's automation: {ok, problems}. Every problem would stop sim_play. Call it after edits."),
+        T("scene_new", "scene.new").set("project").destructive()
+            .title("Start an empty scene")
+            .desc("Replaces the open scene with an empty one. In the app, fails with \"unsaved\" if the project has unsaved changes "
+                  "unless discard is true: ask the user before discarding their work.")
+            .arg("discard", boolean("Throw away unsaved changes (ask the user first).")),
+        T("scene_open", "scene.open").set("project").destructive()
+            .title("Open a project")
+            .desc("Opens a .mstudio project (a path on the computer running MotionStudio) and returns scene_info. "
+                  "Fails with \"unsaved\" if the open project has unsaved changes, unless discard is true.")
+            .arg("path", str("Absolute path of the .mstudio file."), true)
+            .arg("discard", boolean("Throw away unsaved changes (ask the user first).")),
+        T("scene_save", "scene.save").set("project").idempotent()
+            .title("Save the project")
+            .desc("Saves the scene as a .mstudio project. Without a path it saves to the file it came from.")
+            .arg("path", str("Absolute path to save to (.mstudio). Default: the current file.")),
+        T("scene_import", "scene.import").set("project").timeout(900)
+            .title("Import CAD or a robot model")
+            .desc("Imports a file into the scene: STEP (.step/.stp; its assembly becomes objects, multi-body parts are split, "
+                  "colours kept; taken as Z-up and stood upright unless upAxis is \"y\"), URDF (.urdf), MJCF (.xml), or another "
+                  "MotionStudio project (.mstudio, merged in). Big STEP files take a while. Returns the new top object.")
+            .arg("path", str("Absolute path of the file."), true)
+            .arg("parent", str("Object to put it under (default: the top level)."))
+            .arg("name", str("Name for the new top object."))
+            .arg("upAxis", str("STEP only: the model's up axis (default \"z\", most CAD systems).", {"z", "y"})),
+    };
+}
+
+std::vector<Tool> objectTools() {
+    const QJsonObject size = any("Size in mm: {x, y, z}, or one number for all three.");
+    auto objectArgs = [&](T t, bool creating) {
+        t.arg("name", str(creating ? "Name (default: from the type)." : "New name."))
+         .arg("parent", creating ? str("Parent object (default: the top level).")
+                                 : any("New parent (name, path or #id), or null for the top level. The object keeps its place in the world."))
+         .arg("position", pose("Pose of the object's frame in its parent's frame (or `frame`). Values left out stay as they are."))
+         .arg("frame", kPlaceFrame)
+         .arg("size", size)
+         .arg("diameter", num("Cylinders, spheres, capsules: diameter in mm."))
+         .arg("height", num("Cylinders, capsules: height in mm (along their own Y)."))
+         .arg("color", creating ? str("\"#rrggbb\".") : any("\"#rrggbb\", or null to use the parent's colour."))
+         .arg("opacity", num("0 (invisible) … 1 (solid)."))
+         .arg("hidden", boolean("Hide it (and everything below it)."));
+        return t;
+    };
+    return {
+        T("scene_objects", "scene.objects").set("objects").readOnly()
+            .title("List objects")
+            .desc("Objects in tree order: [{id, name, path, type, parent}]. Filter by name (wildcards: \"legs:*\"), by subtree "
+                  "(`under`), by type and by depth. A big CAD import has thousands: filter, or use depth 1 first.")
+            .arg("name", str("Name pattern with * and ? wildcards."))
+            .arg("under", str("Only objects below this one."))
+            .arg("type", str("Only this type.", {"frame", "mesh", "box", "cylinder", "sphere", "capsule", "basket"}))
+            .arg("depth", integer("Levels below `under` (or the top) to list; 1 = direct children.")),
+        T("object_get", "object.get").set("objects").readOnly()
+            .title("Describe an object")
+            .desc("{id, name, path, type, parent, children, position (in the parent), world, size, color, opacity, hidden, "
+                  "joint?, body?, belt?}. With `frame`, also `inFrame`: its pose in that frame.")
+            .arg("object", kObject, true)
+            .arg("frame", str("Also give its pose in this frame (\"world\" or an object).")),
+        objectArgs(T("object_add", "object.add").set("objects")
+            .title("Add an object")
+            .desc("Adds a frame (an empty, unscaled frame to build on and hang joints from), box, cylinder, sphere, capsule "
+                  "or basket. Returns the object with its id.")
+            .arg("type", str("Default \"frame\".", {"frame", "box", "cylinder", "sphere", "capsule", "basket"})), true),
+        objectArgs(T("object_set", "object.set").set("objects").idempotent()
+            .title("Change an object")
+            .desc("Renames, moves, re-parents (keeping its place in the world and its joint), resizes, recolours, fades or hides an object. "
+                  "Only the arguments given change.")
+            .arg("object", kObject, true), false),
+        T("object_remove", "object.remove").set("objects").destructive()
+            .title("Remove an object")
+            .desc("Removes the object and everything below it (with their joints). Returns {removed: n}. Undo in the app with edit_undo.")
+            .arg("object", kObject, true),
+        T("object_group", "object.group").set("objects")
+            .title("Group objects")
+            .desc("Puts objects under a new frame at the middle of their box, under their deepest common parent. Returns the group.")
+            .arg("objects", array("Objects to group (names, paths or #ids).", str("")), true)
+            .arg("name", str("Name of the group.")),
+        objectArgs(T("object_duplicate", "object.duplicate").set("objects")
+            .title("Duplicate an object")
+            .desc("Copies an object with its children, joints and actuators (renamed so names stay unique), then applies the "
+                  "changes given (like object_set). Returns the copy.")
+            .arg("object", kObject, true), false),
+        T("object_bounds", "object.bounds").set("objects").readOnly()
+            .title("Bounding box")
+            .desc("{min, max, center, size} in mm, axis-aligned in `frame` (default world), including children unless children is false.")
+            .arg("object", kObject, true)
+            .arg("frame", str("\"world\" (default) or an object."))
+            .arg("children", boolean("Include everything below it (default true).")),
+        T("object_features", "object.features").set("objects").readOnly()
+            .title("Find CAD features")
+            .desc("Recognised geometry on a CAD part, to place joints and sensors: round edges (circle: centre, axis, radius), "
+                  "round faces (cylinder: axis through the middle, radius, length), straight edges (line) and flat faces (plane: "
+                  "centre and normal). Coordinates in `frame` (default world), mm.")
+            .arg("object", kObject, true)
+            .arg("kinds", array("Default [\"circle\", \"cylinder\"].", str("", {"circle", "cylinder", "line", "plane"})))
+            .arg("frame", str("\"world\" (default) or an object."))
+            .arg("minRadius", num("mm")).arg("maxRadius", num("mm"))
+            .arg("children", boolean("Look in its children too."))
+            .arg("limit", integer("At most this many (default 500)."))
+    };
+}
+
+std::vector<Tool> mechanicsTools() {
+    const QJsonObject actuator = any(
+        "The joint's actuator: false for none, or {name?, speed? (deg/s or mm/s, or an expression), acceleration?, "
+        "mode? (\"position\" | \"speed\"), target? (expression binding), active? (expression), enabled?}. "
+        "Default: an actuator named after the joint (none when it follows another joint).");
+    const QJsonObject follows = any("Couple this joint to another: {joint, ratio?, offset?} or just the joint's name. Value = ratio · master + offset (gears, belts, mirrored jaws).");
+    auto jointArgs = [&](T t, bool creating) {
+        t.arg("axis", vec3("Axis direction, in `frame` (default world)."), creating)
+         .arg("pivot", vec3("A point on the axis in mm, in `frame` (default: the child's origin)."))
+         .arg("frame", str("\"world\" (default) or an object, for axis and pivot."))
+         .arg("min", num("Lower limit: degrees, or mm for prismatic joints (which need limits)."))
+         .arg("max", num("Upper limit: degrees or mm."))
+         .arg("continuous", boolean("Revolute without limits (wheels, turntables)."))
+         .arg("value", num("Where the joint starts: degrees or mm."))
+         .arg("actuator", actuator)
+         .arg("follows", follows)
+         .arg("name", str("Joint name."));
+        return t;
+    };
+    return {
+        jointArgs(T("joint_add", "joint.add").set("mechanics")
+            .title("Add a joint")
+            .desc("Makes `child` move relative to `parent` about (revolute) or along (prismatic) an axis. The child goes under "
+                  "the parent. A revolute joint needs a parent without stretched scale: hang parts from a frame, not a sized box. "
+                  "Returns the joint (joint_get's shape).")
+            .arg("parent", str("The part that holds it."), true)
+            .arg("child", str("The part that moves."), true)
+            .arg("type", str("Default \"revolute\".", {"revolute", "prismatic"})), true),
+        T("joint_get", "joint.get").set("mechanics").readOnly()
+            .title("Describe a joint")
+            .desc("{name, type, unit, parent, child, axis, pivot, min, max | continuous, value, actuator {name, mode, speed, "
+                  "acceleration, enabled, target?, active?} | null, follows?}. Joints are named by their name, their actuator's "
+                  "name or the object they move.")
+            .arg("joint", str("Joint name, actuator name or moved object."), true)
+            .arg("frame", str("Frame for axis and pivot: \"world\" (default) or an object.")),
+        jointArgs(T("joint_set", "joint.set").set("mechanics").idempotent()
+            .title("Change a joint")
+            .desc("Changes a joint's axis, pivot, limits, start value, actuator or coupling. Only the arguments given change.")
+            .arg("joint", str("Joint name, actuator name or moved object."), true), false),
+        T("joint_remove", "joint.remove").set("mechanics").destructive()
+            .title("Remove a joint")
+            .desc("Removes a joint and its actuator; the part stays where it is.")
+            .arg("joint", str("Joint name, actuator name or moved object."), true),
+        T("body_set", "body.set").set("mechanics").idempotent()
+            .title("Make a rigid body")
+            .desc("Gives an object MuJoCo physics: it falls, collides, rides belts and can be gripped. remove: true takes it away.")
+            .arg("object", kObject, true)
+            .arg("mass", num("kg"))
+            .arg("gravity", boolean("Affected by gravity (default true)."))
+            .arg("collision", boolean("Collides (default true)."))
+            .arg("remove", boolean("Make it a plain object again.")),
+        T("belt_set", "belt.set").set("mechanics").idempotent()
+            .title("Make a conveyor belt")
+            .desc("Makes an object's top surface a conveyor belt that carries rigid bodies.")
+            .arg("object", kObject, true)
+            .arg("speed", numOrExpr("mm/s, or an expression in m/s (\"Run ? 0.3 : 0\")."))
+            .arg("direction", vec3("Direction of travel (default: the object's own X, or in `frame`)."))
+            .arg("frame", str("Frame of `direction`."))
+            .arg("enabled", boolean("On (default true)."))
+            .arg("remove", boolean("Make it a plain object again.")),
+    };
+}
+
+std::vector<Tool> automationTools() {
+    const QJsonObject operation = object(
+        "An operation: {type, name, …}. Types and fields: move {actuator, target, speed?}; moveToPose {pose, speed? (%), part?, sensor?}; "
+        "run {actuator, speed}; stop {actuator}; set (actions only); wait {seconds}; waitFor {condition}; grip {gripper, sensor | part}; "
+        "release {gripper}; moveL {tool, pose, speed? (mm/s), part?, sensor?}; walk {robot, forward?/sideways? (mm), turn? (deg) | to (object) | "
+        "route [[x, z], …] with heading?; speed?}; playMotion {motion, robot?, relative?, speed?, clip?, blendClip?, blend?, seconds?}. "
+        "Every operation may have after (names or 0-based indices; [] = at the start of the cycle; default: the one before), "
+        "onStart / onFinish actions (\"Count = Count + 1; Busy = true\") and startCondition. Numbers are API units (mm, mm/s, "
+        "degrees, s); strings are expressions in automation units.",
+        {{"type", str("", {"move", "moveToPose", "run", "stop", "set", "wait", "waitFor", "grip", "release", "moveL", "walk", "playMotion"})},
+         {"name", str("")}},
+        {"type"});
+    return {
+        T("signal_list", "signal.list").set("automation").readOnly()
+            .title("List signals")
+            .desc("Every signal: [{name, kind (input/internal/derived/sensor), type (bool/int/real), writable, value}]."),
+        T("signal_get", "signal.get").set("automation").readOnly()
+            .title("Read a value")
+            .desc("Any symbol's value: a signal (Start), an actuator's status (J1.pos, J1.moving), a sequence's (Cell.running), "
+                  "a source's count (Feeder.count). Automation units (a slide's .pos is metres; actuator_get gives mm). "
+                  "While stopped: the initial value.")
+            .arg("name", str("The symbol."), true),
+        T("signal_set", "signal.set").set("automation")
+            .title("Write a signal")
+            .desc("Writes an Input or Internal signal (applied at the next scan; starts the simulation if needed), like a PLC or "
+                  "an operator would. Returns the value as stored.")
+            .arg("name", str("An Input or Internal signal."), true)
+            .arg("value", any("A number or true/false."), true),
+        T("signal_wait_until", "signal.waitUntil").set("automation").timeout(600)
+            .title("Wait for a condition")
+            .desc("Runs the simulation until an expression is true (\"PartSeen && !Robot.moving\"); returns {time}. timeout in "
+                  "simulation seconds.")
+            .arg("condition", kExpr, true)
+            .arg("timeout", num("Simulation seconds.")),
+        T("signal_add", "signal.add").set("automation")
+            .title("Add a signal")
+            .desc("Adds a signal: input (written from outside: PLC, operator, signal_set), internal (written by actions), or "
+                  "derived (an expression of others). Names must be usable in expressions (letters, digits, _).")
+            .arg("name", str("Signal name (letters, digits, _), unique among signals, actuators, sequences, sources and sinks."), true)
+            .arg("kind", str("Default \"internal\".", {"internal", "input", "derived"}))
+            .arg("type", str("Default \"bool\".", {"bool", "int", "real"}))
+            .arg("value", any("Initial value."))
+            .arg("expression", kExpr)
+            .arg("description", str("What it means, for people."))
+            .arg("address", integer("Modbus address.")),
+        T("sensor_add", "sensor.add").set("automation")
+            .title("Add a sensor")
+            .desc("Adds a sensor with its signal: beam (a light barrier: true while the ray is blocked), distance (a laser: "
+                  "the distance in m, a real), zone (true while something is in a box), position (where the detected part is: "
+                  ".x .y .z .rx .ry .rz slots). It moves with its mount.")
+            .arg("name", str("Sensor (and signal) name."), true)
+            .arg("type", str("", {"beam", "distance", "zone", "position"}), true)
+            .arg("mount", str("The object it is fixed to."))
+            .arg("at", vec3("Ray origin or zone centre (mm, in `frame`)."))
+            .arg("direction", vec3("Ray direction (beam, distance)."))
+            .arg("range", num("Ray length, mm."))
+            .arg("size", vec3("Zone size, mm."))
+            .arg("bounds", str("Zone: use this object's box instead of at/size."))
+            .arg("frame", str("Frame of at/direction/size (default: the mount's)."))
+            .arg("detects", str("\"any\", \"bodies\" (rigid bodies only) or an object."))
+            .arg("description", str("What it means, for people.")),
+        T("pose_add", "pose.add").set("automation")
+            .title("Teach a pose")
+            .desc("Stores a named set of joint values (for moveToPose operations and robot_move_to_pose). Without joints, takes "
+                  "the robot's current values.")
+            .arg("name", str("Pose name."), true)
+            .arg("joints", map("{actuator: value} in degrees or mm.", num("")))
+            .arg("robot", kRobot)
+            .arg("replace", boolean("Overwrite a pose with this name.")),
+        T("sequence_add", "sequence.add").set("automation")
+            .title("Add a sequence")
+            .desc("Adds the logic that runs on Play: a list of operations, each after the one before unless `after` says. "
+                  "Returns the stored sequence.")
+            .arg("name", str("Sequence name (usable in expressions: Name.running …)."), true)
+            .arg("operations", array("The operations, in order.", operation), true)
+            .arg("loop", boolean("Start again when a cycle ends."))
+            .arg("enable", kExpr)
+            .arg("start", str("Expression that starts a cycle (a rising edge)."))
+            .arg("replace", boolean("Overwrite a sequence with this name.")),
+        T("sequence_get", "sequence.get").set("automation").readOnly()
+            .title("Read a sequence")
+            .desc("{name, loop, enable?, start?, operations} as stored: after as indices, values as expressions in automation units.")
+            .arg("name", str("Sequence name."), true),
+        T("source_add", "source.add").set("automation")
+            .title("Add a part source")
+            .desc("Makes copies of a template object while simulating: every `interval` seconds or on a rising `trigger`. The "
+                  "template is hidden while running; copies are rigid bodies if it is one.")
+            .arg("name", str("Source name (Name.count counts its copies)."), true)
+            .arg("template", str("The object to copy."), true)
+            .arg("interval", num("Seconds between copies."))
+            .arg("trigger", kExpr)
+            .arg("enable", kExpr)
+            .arg("max", integer("At most this many copies."))
+            .arg("whenClear", boolean("Wait until the spot is clear (default true).")),
+        T("sink_add", "sink.add").set("automation")
+            .title("Add a part sink")
+            .desc("A zone that takes parts away (copies and top-level rigid bodies that enter it).")
+            .arg("name", str("Sink name (Name.count counts what it took)."), true)
+            .arg("mount", str("The object it is fixed to."))
+            .arg("at", vec3("Centre, mm.")).arg("size", vec3("Size, mm."))
+            .arg("bounds", str("Use this object's box."))
+            .arg("frame", str("Frame of at/size."))
+            .arg("source", str("Only take this source's copies."))
+            .arg("enable", kExpr),
+        T("automation_remove", "automation.remove").set("automation").destructive()
+            .title("Remove automation")
+            .desc("Removes a signal, sensor, sequence, source, sink, pose or motion by name. Returns what it was.")
+            .arg("name", str("Name of the signal, sensor, sequence, source, sink, pose or motion."), true),
+    };
+}
+
+std::vector<Tool> simulationTools() {
+    return {
+        T("sim_state", "sim.state").set("simulation").readOnly()
+            .title("Simulation state")
+            .desc("{active (between Play/Step and Reset), running, time (s), speed}."),
+        T("sim_play", "sim.play").set("simulation").idempotent()
+            .title("Play")
+            .desc("Starts or resumes the simulation. Fails with \"simulation\" and the automation's problems if it can't start."),
+        T("sim_pause", "sim.pause").set("simulation").idempotent()
+            .title("Pause").desc("Pauses the simulation (it stays active: the scene still can't be edited)."),
+        T("sim_reset", "sim.reset").set("simulation").idempotent()
+            .title("Reset")
+            .desc("Stops the simulation and puts everything back where it was before Play. Needed before editing the scene. "
+                  "Cancels every motion."),
+        T("sim_speed", "sim.speed").set("simulation").idempotent()
+            .title("Simulation speed")
+            .desc("Sets how fast simulation time runs: 1 = real time, up to 20.")
+            .arg("factor", num("0.05 … 20."), true),
+        T("sim_wait", "sim.wait").set("simulation").timeout(600)
+            .title("Let time pass")
+            .desc("Runs the simulation for this many simulation seconds, then answers {time}.")
+            .arg("seconds", num("Simulation seconds."), true),
+    };
+}
+
+std::vector<Tool> robotTools() {
+    const QJsonObject target = pose("The target. Absolute: fields left out keep the tool's current values (no rotation given: "
+                                    "orientation kept). Relative: fields left out are 0. Rotation needs 6+ joints.");
+    auto toolMove = [&](const QString& name, const QString& method, const QString& title, const QString& desc, const QString& speed) {
+        return T(name, method).set("robots").motion()
+            .title(title).desc(desc)
+            .arg("robot", kRobot).arg("tool", kTool)
+            .arg("target", target, true)
+            .arg("frame", kFrame)
+            .arg("relative", boolean("Move by `target` instead of to it (default false)."))
+            .arg("base", str("Only the joints below this object move."))
+            .arg("speed", num(speed))
+            .arg("wait", kWait);
+    };
+    return {
+        T("scene_robots", "scene.robots").set("robots").readOnly()
+            .title("List robots")
+            .desc("Every machine with actuated joints: [{name, path, joints, tools, walks}]. Any object with actuated joints below "
+                  "it works as a robot."),
+        T("robot_info", "robot.info").set("robots").readOnly()
+            .title("Describe a robot")
+            .desc("{name, path, joints: [{name, type, unit, value, min, max | continuous, speed, acceleration}], tools, poses, walks}.")
+            .arg("robot", kRobot, true),
+        T("robot_joints", "robot.joints").set("robots").readOnly()
+            .title("Joint values")
+            .desc("{actuator: value} in degrees or mm.")
+            .arg("robot", kRobot, true),
+        T("actuator_get", "actuator.get").set("robots").readOnly()
+            .title("Read an actuator")
+            .desc("{name, unit, value} of any actuator in the scene, in degrees or mm.")
+            .arg("name", str("Actuator name."), true),
+        T("tool_pose", "tool.pose").set("robots").readOnly()
+            .title("Tool pose")
+            .desc("Where the robot's tool is: {x, y, z, rx, ry, rz} (mm, degrees) in `frame`.")
+            .arg("robot", kRobot).arg("tool", kTool).arg("frame", kFrame)
+            .arg("base", str("Measure against the joints below this object only.")),
+        T("robot_move_joints", "robot.moveJoints").set("robots").motion()
+            .title("Move joints")
+            .desc("Moves actuators to values (degrees or mm), synchronised. Without robot, any actuator in the scene can be named. "
+                  "Starts the simulation if needed.")
+            .arg("robot", kRobot)
+            .arg("joints", map("{actuator: value}.", num("")), true)
+            .arg("relative", boolean("Move by these amounts."))
+            .arg("speed", num("% of each actuator's speed (≤ 100)."))
+            .arg("wait", kWait),
+        T("robot_move_to_pose", "robot.moveToPose").set("robots").motion()
+            .title("Move to a pose")
+            .desc("Moves the robot to a taught pose (robot_info lists its poses).")
+            .arg("robot", kRobot)
+            .arg("pose", str("The pose's name."), true)
+            .arg("speed", num("% of the actuators' speeds."))
+            .arg("wait", kWait),
+        T("robot_home", "robot.home").set("robots").motion()
+            .title("Go home")
+            .desc("Moves to the pose \"<robot> Home\", else \"Home\".")
+            .arg("robot", kRobot, true).arg("speed", num("%")).arg("wait", kWait),
+        toolMove("tool_move_linear", "tool.moveL", "Move the tool in a straight line",
+                 "Moves the tool along a straight line (orientation turns evenly) to or by a target. Fails with out_of_reach if any "
+                 "point on the line can't be reached.", "mm/s (default 250)."),
+        toolMove("tool_move_joint", "tool.moveJ", "Move the tool to a pose (joint move)",
+                 "Solves the target (trying several start configurations) and makes a synchronised joint move: the path is not "
+                 "straight, but it reaches places a straight line can't.", "% of the joints' speeds."),
+        T("robot_stop", "robot.stop").set("robots").destructive()
+            .title("Stop robots")
+            .desc("Stops the robot's motions (all motions without robot) at once; the joints brake and hold. {stopped: n}.")
+            .arg("robot", kRobot),
+        T("actuator_run", "actuator.run").set("robots")
+            .title("Run an actuator at a speed")
+            .desc("Runs an actuator continuously (a conveyor roller, a turntable): deg/s or mm/s; 0 stops.")
+            .arg("name", str("Actuator name."), true)
+            .arg("speed", num("deg/s or mm/s; 0 stops."), true),
+        T("motion_status", "motion.status").set("robots").readOnly()
+            .title("Motion status")
+            .desc("{motion, state (queued, running, done, failed, cancelled), progress 0–1, code?, error?}.")
+            .arg("motion", integer("The motion id."), true),
+        T("motion_wait", "motion.wait").set("robots").timeout(600)
+            .title("Wait for a motion")
+            .desc("Waits until a motion ends; an error if it failed, was cancelled or the timeout (simulation s) ran out.")
+            .arg("motion", integer("The motion id."), true)
+            .arg("timeout", num("Simulation seconds.")),
+        T("motion_cancel", "motion.cancel").set("robots").destructive()
+            .title("Cancel a motion")
+            .desc("Stops a motion; its joints brake and hold.")
+            .arg("motion", integer("The motion id."), true),
+    };
+}
+
+std::vector<Tool> walkingTools() {
+    const QJsonObject frame = str("\"world\" (default), \"robot\" (where it stands when the walk starts: x ahead, z to its right), or an object.");
+    return {
+        withGait(T("humanoid_walk", "humanoid.walk").set("walking").motion()
+            .title("Walk")
+            .desc("Walks a legged robot forward/back, sideways and/or turning (a turn with a distance walks an arc). Kinematic: it can't fall.")
+            .arg("robot", kRobot, true)
+            .arg("forward", num("mm (negative: back)."))
+            .arg("sideways", num("mm to its left."))
+            .arg("turn", num("degrees to its left."))
+            .arg("wait", kWait)),
+        withGait(T("humanoid_walk_to", "humanoid.walkTo").set("walking").motion()
+            .title("Walk to a place")
+            .desc("Walks to a point on the floor (facing the way it goes), then turns to `heading` if given.")
+            .arg("robot", kRobot, true)
+            .arg("x", num("mm"), true).arg("z", num("mm"), true)
+            .arg("heading", num("degrees about +Y (0 faces +X, positive turns left)."))
+            .arg("frame", frame).arg("wait", kWait)),
+        withGait(T("humanoid_walk_path", "humanoid.walkPath").set("walking").motion()
+            .title("Walk a path")
+            .desc("Walks through points on the floor, corners rounded.")
+            .arg("robot", kRobot, true)
+            .arg("points", array("Points {x, z} in mm.", object("", {{"x", num("mm")}, {"z", num("mm")}}, {"x", "z"})), true)
+            .arg("heading", num("degrees at the end."))
+            .arg("frame", frame).arg("wait", kWait)),
+        withGait(T("humanoid_steps", "humanoid.steps").set("walking").motion()
+            .title("Take footsteps")
+            .desc("Takes the given footsteps: each is the place {x, z, heading} the robot would stand at with that foot on its home "
+                  "spot; feet alternate; at most a leg's length and a quarter turn apart.")
+            .arg("robot", kRobot, true)
+            .arg("steps", array("Footsteps.", object("", {{"x", num("mm")}, {"z", num("mm")}, {"heading", num("degrees")}}, {"x", "z"})), true)
+            .arg("first", str("The first foot.", {"left", "right"}))
+            .arg("frame", frame).arg("wait", kWait)),
+        T("humanoid_stop", "humanoid.stop").set("walking")
+            .title("Stop walking")
+            .desc("Ends the walk after the step under way, feet together (queued walks are cancelled).")
+            .arg("robot", kRobot, true),
+        T("humanoid_state", "humanoid.state").set("walking").readOnly()
+            .title("Walking state")
+            .desc("{x, z, heading, walking, motion?, step?, steps?, legs {left, right, length, hipWidth}, gait}.")
+            .arg("robot", kRobot, true),
+    };
+}
+
+std::vector<Tool> motionTools() {
+    return {
+        T("take_start", "take.start").set("motions")
+            .title("Start recording a take")
+            .desc("Records the robot every scan (or at `rate` per second) while the simulation runs. Returns {take, columns}.")
+            .arg("robot", kRobot, true)
+            .arg("rate", num("Samples per second (0: every scan).")),
+        T("take_status", "take.status").set("motions").readOnly()
+            .title("Take status").desc("{take, robot, frames, duration}.")
+            .arg("take", integer("The take id from take_start."), true),
+        T("take_stop", "take.stop").set("motions")
+            .title("Stop a take")
+            .desc("Ends a take and returns {rate, columns, rows} (t, the root's x y z rx ry rz, walking columns, then one per actuator).")
+            .arg("take", integer("The take id from take_start."), true),
+        T("robot_play", "robot.play").set("motions").motion()
+            .title("Play rows of motion")
+            .desc("Plays rows like a take's: column t (s) is required; columns named after actuators set those joints; x y z rx ry rz "
+                  "(or x z heading) move the robot's top object.")
+            .arg("robot", kRobot, true)
+            .arg("columns", array("Column names.", str("")), true)
+            .arg("rows", array("Rows of numbers, one per column.", array("", num(""))), true)
+            .arg("relative", boolean("Start where the robot stands now."))
+            .arg("speed", num("× the recorded pace."))
+            .arg("place", boolean("false: play the joints only."))
+            .arg("wait", kWait),
+    };
+}
+
+} // namespace
+
+const std::vector<std::pair<QString, QString>>& toolsets() {
+    static const std::vector<std::pair<QString, QString>> s = {
+        {"session", "Connecting to MotionStudio: status, open the app, start a headless engine"},
+        {"project", "Projects: open, save, import CAD, check, capabilities"},
+        {"objects", "Scene objects: list, add, move, group, bounds, CAD features"},
+        {"mechanics", "Joints, actuators, couplings, rigid bodies, conveyor belts"},
+        {"automation", "Signals, sensors, poses, sequences, part sources and sinks"},
+        {"simulation", "Play, pause, reset, speed, wait"},
+        {"robots", "Robots: joints, tool poses, joint and linear moves, motions"},
+        {"walking", "Legged robots: walk, walk to, paths, footsteps"},
+        {"motions", "Takes: record and play motion"},
+    };
+    return s;
+}
+
+const QStringList& methodsWithoutTool() {
+    static const QStringList m = {"hello"};
+    return m;
+}
+
+std::vector<Tool> apiTools() {
+    std::vector<Tool> all;
+    for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), simulationTools(),
+                       robotTools(), walkingTools(), motionTools()})
+        for (Tool& t : group) all.push_back(std::move(t));
+    return all;
+}
+
+} // namespace mcp
