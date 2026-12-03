@@ -27,3 +27,10 @@ windows/occt-build/
 windows/occt-install/
 CMakeUserPresets.json
 scripts/
+
+# Debian packages (scripts/build-deb.sh, scripts/build-deb-qt.sh)
+build-deb/
+build-deb-qt/
+staging_motionstd*/
+debs/
+*.deb
