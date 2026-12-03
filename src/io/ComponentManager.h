@@ -77,6 +77,8 @@ public:
     QString uninstall(const QString& id);
     // Deletes what uninstall() scheduled; call at start, before loading
     void removePending();
+    // Puts a folder of ours on the list removePending() deletes
+    static void removeAtNextStart(const QString& dir);
 
 signals:
     void progress(ComponentManager::Stage stage, qint64 done, qint64 total);

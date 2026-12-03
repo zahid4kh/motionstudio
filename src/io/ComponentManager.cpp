@@ -371,6 +371,8 @@ void ComponentManager::verifyAndExtract() {
             fail(problem);
             return;
         }
+        // The folder it replaced keeps DLLs that are loaded (a repair while in use): delete it next time
+        if (QFileInfo(dir + ".old").isDir()) removeAtNextStart(dir + ".old");
         succeed(QString("%1 %2 is installed in %3.").arg(c->title, c->version, QDir::toNativeSeparators(dir)));
     });
     watcher->setFuture(QtConcurrent::run([=]() -> QString {
@@ -483,15 +485,19 @@ QString ComponentManager::uninstall(const QString& id) {
     const QString dir = versionDir(id);
     if (!QFileInfo(dir).isDir()) return QString("%1 isn't installed.").arg(c->title);
     if (c->inUse && c->inUse()) {
-        QSettings settings("MotionStudio", "MotionStudio");
-        QStringList pending = settings.value("components/pendingRemoval").toStringList();
-        if (!pending.contains(dir)) pending << dir;
-        settings.setValue("components/pendingRemoval", pending);
+        removeAtNextStart(dir);
         return QString("%1 is in use; it will be removed when MotionStudio next starts.").arg(c->title);
     }
     if (!QDir(dir).removeRecursively())
         return QString("Some files in %1 couldn't be deleted.").arg(QDir::toNativeSeparators(dir));
     return QString("%1 %2 was removed.").arg(c->title, c->version);
+}
+
+void ComponentManager::removeAtNextStart(const QString& dir) {
+    QSettings settings("MotionStudio", "MotionStudio");
+    QStringList pending = settings.value("components/pendingRemoval").toStringList();
+    if (!pending.contains(dir)) pending << dir;
+    settings.setValue("components/pendingRemoval", pending);
 }
 
 void ComponentManager::removePending() {
