@@ -50,7 +50,11 @@ QString pythonCode(const Example& e) {
     const QString port = e.port == ApiServer::kDefaultPort ? QString() : QString("port=%1").arg(e.port);
     const QString t = e.tool.isEmpty() ? "robot" : "tool";
     std::vector<std::pair<QString, QString>> l = {
-        {"# pip install motionstudio-api", ""},
+#ifdef Q_OS_WIN
+        {"# py -m pip install motionstudio-api, save this as example.py, run: py example.py", ""},
+#else
+        {"# pip install motionstudio-api, save this as example.py, run: python3 example.py", ""},
+#endif
         {"import motionstudio as ms", ""}, {"", ""},
         {QString("with ms.connect(%1) as studio:").arg(port), ""},
         {QString("    robot = studio.robot(%1)").arg(quote(e.robot)), ""}};
