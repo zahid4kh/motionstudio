@@ -131,6 +131,14 @@ public:
         cfg.logging = logger;
         UA_ClientConfig_setDefault(&cfg);
         cfg.timeout = 4000;
+        // Read the server's state every second: a connection the server reset
+        // (or a dead network) is only noticed when the client sends something
+        cfg.connectivityCheckInterval = 1000;
+        cfg.clientContext = this;
+        cfg.inactivityCallback = [](UA_Client* c) {
+            static_cast<OpcUaClientWorker*>(UA_Client_getContext(c))->m_noAnswer = true;
+        };
+        m_noAnswer = false;
         m_client = UA_Client_newWithConfig(&cfg);
         const UA_StatusCode rc = m_client ? UA_Client_connect(m_client, url.toUtf8().constData()) : UA_STATUSCODE_BADOUTOFMEMORY;
         if (rc != UA_STATUSCODE_GOOD) {
@@ -188,7 +196,9 @@ public:
         UA_SessionState session;
         UA_StatusCode connect = UA_STATUSCODE_GOOD;
         UA_Client_getState(m_client, &channel, &session, &connect);
-        if (session != UA_SESSIONSTATE_ACTIVATED || connect != UA_STATUSCODE_GOOD)
+        if (m_noAnswer)
+            drop(QString("Connection lost (%1)").arg(status(UA_STATUSCODE_BADTIMEOUT)));
+        else if (session != UA_SESSIONSTATE_ACTIVATED || connect != UA_STATUSCODE_GOOD)
             drop(QString("Connection lost (%1)").arg(status(connect != UA_STATUSCODE_GOOD ? connect : UA_STATUSCODE_BADSESSIONCLOSED)));
     }
 
@@ -345,6 +355,7 @@ private:
     UA_Client*   m_client = nullptr;
     QTimer*      m_timer = nullptr;
     UA_UInt32    m_subId = 0;
+    bool         m_noAnswer = false;   // the connectivity check timed out
     std::map<UA_UInt32, QString> m_monToNode;
     std::map<QString, UA_UInt32> m_nodeToMon;
 };
