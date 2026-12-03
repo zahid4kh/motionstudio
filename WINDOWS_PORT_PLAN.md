@@ -248,7 +248,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
   - `linux-release`: mirrors `run.sh`.
 
   Keep presets optional: plain `cmake -B build` must keep working on Linux.
-- [ ] **MSVC flags** in `CMakeLists.txt` under `if(MSVC)`, applied to our
+- [x] **MSVC flags** in `CMakeLists.txt` under `if(MSVC)`, applied to our
       targets only (not to open62541, which has its own flags):
       `/utf-8`, `/bigobj` (at least for the tests), `/permissive-`, `/Zc:__cplusplus`
       (Qt usually adds the last two), and `/MP` is unnecessary with Ninja.
@@ -300,7 +300,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
 
   Fix each in the portable way; never `#ifdef` a GCC/MSVC difference that a
   standard include fixes.
-- [ ] The **open62541** FetchContent build with MSVC: it should just work (it
+- [x] The **open62541** FetchContent build with MSVC: it should just work (it
       picks the `win32` architecture and links `ws2_32`/`iphlpapi` itself). If
       Python isn't found, pass `-DPython3_EXECUTABLE=`.
 - [ ] Run the tests (`build\MotionStudioTests.exe`). Fix real failures. Some

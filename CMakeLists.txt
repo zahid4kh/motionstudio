@@ -8,6 +8,16 @@ set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets OpenGL OpenGLWidgets Concurrent Network Xml)
 
+# MSVC: our own targets only (open62541 brings its own flags). Sources hold
+# UTF-8 literals (›, ×, °), use M_PI, and the test file is large.
+function(motionstudio_target_options target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /utf-8 /permissive- /Zc:__cplusplus /bigobj)
+        target_compile_definitions(${target} PRIVATE
+            _USE_MATH_DEFINES NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+    endif()
+endfunction()
+
 # nlohmann/json via FetchContent
 include(FetchContent)
 FetchContent_Declare(
@@ -75,6 +85,11 @@ if(MOTIONSTUDIO_OPCUA)
         EXCLUDE_FROM_ALL
     )
     FetchContent_MakeAvailable(open62541)
+    if(MSVC)
+        set_source_files_properties("${open62541_SOURCE_DIR}/src/ua_util.c"
+            DIRECTORY "${open62541_SOURCE_DIR}" "${open62541_BINARY_DIR}"
+            PROPERTIES COMPILE_OPTIONS "/FI${CMAKE_CURRENT_SOURCE_DIR}/cmake/open62541-win32-prelude.h")
+    endif()
     message(STATUS "OPC UA server enabled (open62541 v1.4.16)")
 endif()
 
@@ -112,6 +127,7 @@ add_library(MotionStudioCore STATIC
     src/robot/Gait.cpp
 )
 target_include_directories(MotionStudioCore PUBLIC src)
+motionstudio_target_options(MotionStudioCore)
 target_link_libraries(MotionStudioCore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Xml Qt6::Concurrent)
 
 if(MUJOCO_FOUND)
@@ -181,6 +197,7 @@ set(SOURCES
 )
 
 add_executable(MotionStudio ${SOURCES})
+motionstudio_target_options(MotionStudio)
 
 target_link_libraries(MotionStudio
     PRIVATE
@@ -198,6 +215,7 @@ target_link_libraries(MotionStudio
 # The robot API without the app window: motionstudio-server project.mstudio
 add_executable(motionstudio-server src/server/main.cpp)
 target_link_libraries(motionstudio-server PRIVATE MotionStudioCore)
+motionstudio_target_options(motionstudio-server)
 target_compile_definitions(motionstudio-server PRIVATE MS_VERSION="${PROJECT_VERSION}")
 
 # Headless regression tests for the core: cmake -DMOTIONSTUDIO_TESTS=ON,
@@ -206,6 +224,7 @@ option(MOTIONSTUDIO_TESTS "Build the core regression tests" OFF)
 if(MOTIONSTUDIO_TESTS)
     add_executable(MotionStudioTests tests/main.cpp)
     target_link_libraries(MotionStudioTests PRIVATE MotionStudioCore)
+    motionstudio_target_options(MotionStudioTests)
     target_compile_definitions(MotionStudioTests PRIVATE MS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     if(MOTIONSTUDIO_OPCUA)
         # The OPC UA test talks to the server with open62541's own client
