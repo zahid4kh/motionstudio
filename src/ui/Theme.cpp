@@ -186,7 +186,7 @@ QLineEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled { color: @mute
 ExpressionEdit { font-family: monospace; }
 ExpressionEdit[error="true"] { border-color: @danger@; background: @dangersoft@; }
 QAbstractSpinBox { padding: 3px 4px; padding-right: 18px; }
-QAbstractSpinBox[buttonSymbols="2"] { padding-right: 4px; }
+QAbstractSpinBox[buttonSymbols="2"], QAbstractSpinBox[compact="true"] { padding-right: 4px; }
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { subcontrol-origin: border; width: 16px;
     border: none; background: transparent; }
 QAbstractSpinBox::up-button { subcontrol-position: top right; margin: 2px 2px 0 0; }
@@ -195,6 +195,8 @@ QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { backgro
 QAbstractSpinBox::up-arrow { image: url(@ui@/chevron-up.svg); width: 10px; height: 10px; }
 QAbstractSpinBox::down-arrow { image: url(@ui@/chevron-down.svg); width: 10px; height: 10px; }
 QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::down-arrow:disabled { image: none; }
+QAbstractSpinBox[compact="true"]::up-button, QAbstractSpinBox[compact="true"]::down-button { width: 0; margin: 0; }
+QAbstractSpinBox[compact="true"]::up-arrow, QAbstractSpinBox[compact="true"]::down-arrow { image: none; }
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down { border: none; width: 24px; }
 QComboBox::down-arrow { image: url(@ui@/chevron-down.svg); width: 12px; height: 12px; }

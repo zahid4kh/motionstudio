@@ -71,8 +71,10 @@ static QHBoxLayout* xyzRow(const QString& label,
         l->setFixedWidth(12);
         return l;
     };
-    // Compact fields: no step arrows (wheel, arrow keys and typing still work)
-    for (QDoubleSpinBox* s : {x, y, z}) s->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    // Compact fields: no step arrows (wheel, arrow keys and typing still work).
+    // The stylesheet hides the buttons: with NoButtons, Qt 6.11's stylesheet
+    // style makes the edit field 1 px wide and the text vanishes.
+    for (QDoubleSpinBox* s : {x, y, z}) s->setProperty("compact", true);
     if (!label.isEmpty()) {
         auto* ll = new QLabel(label);
         ll->setFixedWidth(66);
