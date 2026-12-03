@@ -204,6 +204,8 @@ void StepSupportDialog::refresh() {
             m_openFolder->show();
             m_check->show();
             m_remove->setVisible(installer && fromComponents());
+            // Check Files found a damaged installation: offer what its message asks for
+            m_repair->setVisible(installer && fromComponents() && m_noteTone == "error");
             break;
         case St::NotInstalled: {
             m_state->setText(QString("STEP import needs OpenCASCADE %1, which isn't installed.").arg(version));
