@@ -175,6 +175,7 @@ const QList<HelpTopic>& helpTopics() {
         {"io",          "External I/O (Modbus)",  "network"},
         {"opcua",       "OPC UA Server",          "link"},
         {"api",         "Robot API (code)",       "square-terminal"},
+        {"agents",      "AI Agents (MCP)",        "bot"},
         {"exchange",    "Import & Export",        "download"},
         {"shortcuts",   "Keyboard & Mouse",       "keyboard"},
     };
