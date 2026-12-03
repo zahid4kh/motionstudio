@@ -985,12 +985,12 @@ std::vector<Tool> clipTools() {
 const std::vector<std::pair<QString, QString>>& toolsets() {
     static const std::vector<std::pair<QString, QString>> s = {
         {"session", "Connecting to MotionStudio: status, open the app, start a headless engine"},
-        {"project", "Projects: open, save, import CAD, check, capabilities"},
-        {"objects", "Scene objects: list, add, move, group, bounds, CAD features"},
-        {"mechanics", "Joints, actuators, couplings, rigid bodies, conveyor belts"},
-        {"automation", "Signals, sensors, poses, sequences, part sources and sinks"},
-        {"simulation", "Play, pause, reset, speed, wait"},
-        {"robots", "Robots: joints, tool poses, joint and linear moves, motions"},
+        {"project", "Projects: open, save, import CAD, export URDF/MJCF, templates, components, help, check"},
+        {"objects", "Scene objects: list, add, move, group, bounds, CAD features, measuring, ray casts"},
+        {"mechanics", "Joints, actuators, couplings, rigid bodies, conveyor belts, assembly mates"},
+        {"automation", "Signals, sensors, poses, sequences, part sources and sinks, expressions"},
+        {"simulation", "Play, pause, reset, step, wait; sequence and runtime status, sensors, the timeline, collisions"},
+        {"robots", "Robots: joints, tool poses, joint and linear moves"},
         {"walking", "Legged robots: walk, walk to, paths, footsteps"},
         {"view", "The app's 3D view: screenshots, camera, section; selection, undo, panels, video export"},
         {"io", "PLC connections: Modbus TCP server, OPC UA server, OPC UA client"},
