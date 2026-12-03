@@ -182,18 +182,18 @@ Already fine (no work expected, but verify):
 
 Ask the owner before installing anything. Suggested set:
 
-- [ ] Visual Studio 2022 Build Tools (or Community) with the **Desktop
+- [x] Visual Studio 2022 Build Tools (or Community) with the **Desktop
       development with C++** workload (MSVC v143, Windows 11 SDK). Use the
       **x64 Native Tools / Developer PowerShell** for every build.
-- [ ] CMake ≥ 3.21 and Ninja. Both come with VS; check with `cmake --version`
+- [x] CMake ≥ 3.21 and Ninja. Both come with VS; check with `cmake --version`
       and `ninja --version`.
-- [ ] Git for Windows, set up like plm-center on this laptop:
+- [x] Git for Windows, set up like plm-center on this laptop:
       `git config --global core.autocrlf input` and
       `git config --global core.longpaths true`. `.gitattributes` (commit
       `0a028f6`) pins the line endings that matter. Clone to a **short path
       outside OneDrive**, e.g. `D:\MotionStudio`: build output inside OneDrive
       is slow and causes file-locking errors.
-- [ ] Python 3.11+ from python.org, ticking "Add to PATH" (open62541 needs it
+- [x] Python 3.11+ from python.org, ticking "Add to PATH" (open62541 needs it
       at configure; the API tests need it).
 - [x] **Qt 6.11.3 is already installed under `D:\Qt`.** Find the MSVC kit
       folder (most likely `D:\Qt\6.11.3\msvc2022_64`; check it contains
@@ -203,15 +203,15 @@ Ask the owner before installing anything. Suggested set:
       hard-code it in committed files. Read it from an env var
       (`MS_QT_DIR`, defaulting to `D:\Qt\6.11.3\msvc2022_64` only in the
       local, uncommitted `CMakeUserPresets.json`).
-  - [ ] Check the kit is the **MSVC x64** one, not MinGW or ARM64. If only a
+  - [x] Check the kit is the **MSVC x64** one, not MinGW or ARM64. If only a
         MinGW kit is there, stop and ask the owner to add the MSVC 2022 64-bit
         component with the Qt Maintenance Tool (`D:\Qt\MaintenanceTool.exe`).
-  - [ ] Check that **Qt SVG** is installed (`D:\Qt\6.11.3\msvc2022_64\lib\cmake\Qt6Svg`);
+  - [x] Check that **Qt SVG** is installed (`D:\Qt\6.11.3\msvc2022_64\lib\cmake\Qt6Svg`);
         it's needed at run time (§2.15). If missing, ask the owner to add it
         with the Maintenance Tool.
-  - [ ] Qt's own CMake and Ninja under `D:\Qt\Tools\` work too, if VS's
+  - [x] Qt's own CMake and Ninja under `D:\Qt\Tools\` work too, if VS's
         aren't on PATH.
-- [ ] MuJoCo 3.10.0 for Windows (`mujoco-3.10.0-windows-x86_64.zip` from
+- [x] MuJoCo 3.10.0 for Windows (`mujoco-3.10.0-windows-x86_64.zip` from
       github.com/google-deepmind/mujoco/releases), extracted to
       `%USERPROFILE%\mujoco-3.10.0`. It has `bin\mujoco.dll`, `lib\mujoco.lib`
       and `include\`.
@@ -221,14 +221,14 @@ Ask the owner before installing anything. Suggested set:
       `inc\` (headers), `lib\` (import libraries), `bin\` (OCCT plus third-party
       DLLs), the licence texts and `VERSION.txt`, and the original download in
       `_download\`.
-  - [ ] Check it's there: `D:\occt\7.9.3\inc\Standard.hxx`,
+  - [x] Check it's there: `D:\occt\7.9.3\inc\Standard.hxx`,
         `D:\occt\7.9.3\lib\TKDESTEP.lib`, `D:\occt\7.9.3\bin\TKernel.dll`.
         **Reuse this folder; don't download or build OCCT again.** plm-center
         uses the same copy, so never modify or delete files in it.
   - [ ] Do Phases 1–3 without OCCT first (`-DMOTIONSTUDIO_STEP=OFF` or by
         pointing `MS_OCCT_DIR` at nothing), then turn it on for Phase 4.
   - People without it follow §8a (the script and the manual steps).
-- [ ] JDK 17+ for the Kotlin library tests (optional, Phase 10).
+- [x] JDK 17+ for the Kotlin library tests (optional, Phase 10).
 
 Write the exact versions you used into §13 (Versions used).
 
@@ -239,7 +239,7 @@ Write the exact versions you used into §13 (Versions used).
 Goal: `MotionStudio.exe`, `motionstudio-server.exe` and `MotionStudioTests.exe`
 build with Ninja + MSVC, and all tests pass, without OCCT at first.
 
-- [ ] **`CMakePresets.json`** (committed). Two presets:
+- [x] **`CMakePresets.json`** (committed). Two presets:
   - `windows-release`: Ninja, `RelWithDebInfo`, `build/` (single-config, so the
     outputs stay at `build\MotionStudio.exe` where the API tests expect them);
     cache `CMAKE_PREFIX_PATH` from the env var `MS_QT_DIR` (on this laptop
@@ -870,18 +870,27 @@ with the installed build:
 
 | Tool / library | Version |
 |---|---|
-| Windows | |
-| Visual Studio / MSVC toolset | |
-| CMake / Ninja | |
-| Qt | 6.11.3 MSVC 2022 x64, `D:\Qt` (confirm the kit folder) |
-| Python | |
-| MuJoCo | 3.10.0 |
+| Windows | Windows 11 Home 10.0.26300 |
+| Visual Studio / MSVC toolset | VS Build Tools 2026 (18.12), MSVC 19.52 (toolset 14.52); VS Community 2026 also installed |
+| CMake / Ninja | CMake 4.3.1 / Ninja 1.13.2 (both from VS 2026) |
+| Qt | 6.11.3 MSVC 2022 x64, `D:\Qt\6.11.3\msvc2022_64` (with Qt SVG) |
+| Python | 3.15.2 |
+| MuJoCo | 3.10.0 at `D:\mujoco-3.10.0` (zip SHA-256 5d938c75…762da91c, matches the release's .sha256) |
 | OCCT | 7.9.3 official prebuilt (vc14-64) at `D:\occt\7.9.3` (shared with plm-center) |
 | OCCT release zip SHA-256 (source B) | |
 | OCCT runtime pack file, size, SHA-256 (source A) | |
 | open62541 | 1.4.16 |
-| Inno Setup | |
+| Inno Setup | 6 (per user, `%LOCALAPPDATA%\Programs\Inno Setup 6`) |
 
 ## 14. Notes and decisions (append as you go)
 
-- 
+- Laptop has **VS 2026** (MSVC 14.5x), not VS 2022. Its toolset is
+  binary-compatible with v143, so Qt's `msvc2022_64` kit works with it.
+- MuJoCo lives at `D:\mujoco-3.10.0` (owner's choice), not under
+  `%USERPROFILE%`.
+- Git: `user.*`, `core.autocrlf input` and `core.longpaths true` are set
+  **repo-local** only (owner's choice). JDK on the laptop is 25.
+- open62541 v1.4.16 with `UA_MULTITHREADING 0` never includes `<windows.h>`
+  in `ua_util.c`, so `SecureZeroMemory` is undeclared and the link fails on
+  MSVC. Fixed by force-including `cmake/open62541-win32-prelude.h` into that
+  one file.
