@@ -91,8 +91,9 @@ std::vector<Tool> Session::tools() {
                   "batch work, tests and CI, when no one needs to watch. Loads a project, builds a robot or humanoid preset, or "
                   "starts empty. Screenshots, the camera and undo need the app. Stops the previous headless engine.")
             .arg("project", str("Absolute path of a .mstudio project."))
-            .arg("robotPreset", str("Build a Robot Builder preset instead (\"6-axis 0.9\", \"SCARA\" …)."))
-            .arg("humanoidPreset", str("Build a Humanoid Builder preset instead (\"Full-size\" …)."))
+            .arg("robotPreset", str("Build a Robot Builder preset instead: an exact preset name, or part of one (the first "
+                                    "match wins: \"6-axis\", \"SCARA\", \"palletizer\", \"cobot\"). An unknown name fails with the list."))
+            .arg("humanoidPreset", str("Build a Humanoid Builder preset instead: a name or part of one (\"Full-size\" …)."))
             .arg("speed", num("Simulation speed factor 0.05 … 20 (default 1)."))
             .arg("opcua", boolean("Also serve OPC UA (port 4840).")),
         T("studio_stop_headless").set("session").destructive().run(bind(&Session::stopHeadless))

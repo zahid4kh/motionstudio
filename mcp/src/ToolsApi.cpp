@@ -10,9 +10,10 @@ using namespace schema;
 namespace {
 
 // Common arguments
-const QJsonObject kRobot = str("The robot: its root object's name or path (scene_robots lists them).");
+const QJsonObject kRobot = str("The robot: its root object's name or path (scene_robots lists them). Give it (or a tool): it isn't guessed.");
 const QJsonObject kTool = str("The tool (object name or path, looked up under the robot first). Default: the robot's only tool.");
-const QJsonObject kFrame = str("The frame: \"base\" (the robot's root, default), \"world\", \"tool\" (relative moves along the tool's own axes), or any object's name/path.");
+const QJsonObject kFrame = str("The frame the target is in: \"base\" (the robot's root, default), \"world\", \"tool\" (relative moves along the tool's own axes), or any object's name/path. Y is up.");
+const QJsonObject kPoseFrame = str("The frame to report the pose in: \"base\" (the robot's root, default), \"world\", or any object's name/path. Y is up.");
 const QJsonObject kWait = boolean("Wait until the motion ends (default true; the answer comes when it is done, or after the wait limit with the motion id).");
 const QJsonObject kObject = str("The object: name, path (\"Cell/Robot\") or \"#id\".");
 const QJsonObject kPlaceFrame = str("Where coordinates are given: \"world\", or an object (its frame, without scale). Default: the parent's frame.");
@@ -385,7 +386,7 @@ std::vector<Tool> robotTools() {
         T("tool_pose", "tool.pose").set("robots").readOnly()
             .title("Tool pose")
             .desc("Where the robot's tool is: {x, y, z, rx, ry, rz} (mm, degrees) in `frame`.")
-            .arg("robot", kRobot).arg("tool", kTool).arg("frame", kFrame)
+            .arg("robot", kRobot).arg("tool", kTool).arg("frame", kPoseFrame)
             .arg("base", str("Measure against the joints below this object only.")),
         T("robot_move_joints", "robot.moveJoints").set("robots").motion()
             .title("Move joints")
@@ -408,11 +409,12 @@ std::vector<Tool> robotTools() {
             .desc("Moves to the pose \"<robot> Home\", else \"Home\".")
             .arg("robot", kRobot, true).arg("speed", num("%")).arg("wait", kWait),
         toolMove("tool_move_linear", "tool.moveL", "Move the tool in a straight line",
-                 "Moves the tool along a straight line (orientation turns evenly) to or by a target. Fails with out_of_reach if any "
-                 "point on the line can't be reached.", "mm/s (default 250)."),
+                 "Moves the tool along a straight line (orientation turns evenly) to or by a target (mm, degrees; Y is up, so "
+                 "{\"y\": 50} with relative: true is 50 mm up). Starts the simulation if it isn't running (no sim_play needed). "
+                 "Fails with out_of_reach if any point on the line can't be reached.", "mm/s (default 250)."),
         toolMove("tool_move_joint", "tool.moveJ", "Move the tool to a pose (joint move)",
                  "Solves the target (trying several start configurations) and makes a synchronised joint move: the path is not "
-                 "straight, but it reaches places a straight line can't.", "% of the joints' speeds."),
+                 "straight, but it reaches places a straight line can't. Starts the simulation if it isn't running.", "% of the joints' speeds."),
         T("robot_stop", "robot.stop").set("robots").destructive()
             .title("Stop robots")
             .desc("Stops the robot's motions (all motions without robot) at once; the joints brake and hold. {stopped: n}.")
