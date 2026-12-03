@@ -321,6 +321,26 @@ motionstudio_target_options(motionstudio-server)
 motionstudio_runtime_dlls(motionstudio-server)
 target_compile_definitions(motionstudio-server PRIVATE MS_VERSION="${PROJECT_VERSION}")
 
+# Windows program folder: cmake --install build --component MotionStudio --prefix windows/stage
+# (the component keeps the fetched libraries' own install rules out). The
+# packaging step adds Qt (windeployqt) and the MSVC runtime, then the installer.
+if(WIN32)
+    install(TARGETS MotionStudio motionstudio-server RUNTIME DESTINATION . COMPONENT MotionStudio)
+    if(TARGET MotionStudioStep)
+        install(TARGETS MotionStudioStep RUNTIME DESTINATION . COMPONENT MotionStudio)
+    endif()
+    if(TARGET mujoco)
+        install(FILES $<TARGET_FILE:mujoco> DESTINATION . COMPONENT MotionStudio)
+    endif()
+    install(FILES LICENSE DESTINATION . RENAME LICENSE.txt COMPONENT MotionStudio)
+    install(DIRECTORY windows/licenses/ DESTINATION licenses COMPONENT MotionStudio)
+    install(FILES resources/fonts/OFL-PlusJakartaSans.txt resources/icons/LICENSE-lucide.txt
+            DESTINATION licenses COMPONENT MotionStudio)
+    install(FILES "${miniz_SOURCE_DIR}/LICENSE" DESTINATION licenses RENAME miniz-LICENSE.txt COMPONENT MotionStudio)
+    install(FILES "${nlohmann_json_SOURCE_DIR}/LICENSE.MIT" DESTINATION licenses
+            RENAME nlohmann_json-LICENSE.txt COMPONENT MotionStudio)
+endif()
+
 # Headless regression tests for the core: cmake -DMOTIONSTUDIO_TESTS=ON,
 # then ./build/MotionStudioTests (exit code 0 = all passed)
 option(MOTIONSTUDIO_TESTS "Build the core regression tests" OFF)

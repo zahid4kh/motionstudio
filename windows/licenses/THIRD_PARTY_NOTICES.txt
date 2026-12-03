@@ -1,7 +1,7 @@
 MotionStudio - third-party software
 ===================================
 
-MotionStudio is MIT-licensed (see LICENSE in the program folder). The program
+MotionStudio is MIT-licensed (see LICENSE.txt in the program folder). The program
 folder, and the OpenCASCADE component MotionStudio can install for STEP
 import, also contain the libraries below. They are unchanged builds as
 published by their authors, loaded as separate DLLs unless noted, and each
@@ -13,8 +13,11 @@ Qt                        6.11.3    LGPL v3                          Qt6*.dll, p
 MuJoCo                    3.10.0    Apache 2.0                       mujoco.dll                   MuJoCo-LICENSE.txt,
                                                                                                   MuJoCo-THIRD_PARTY_NOTICES.txt
 open62541                 1.4.16    Mozilla Public License 2.0       linked into the programs     open62541-LICENSE.txt
-Plus Jakarta Sans         -         SIL Open Font License 1.1        embedded font                (resources/fonts/OFL-PlusJakartaSans.txt)
-Lucide icons              -         ISC                              embedded icons               (resources/icons/LICENSE-lucide.txt)
+miniz                     3.0.2     MIT                              linked into the programs     miniz-LICENSE.txt
+JSON for Modern C++       3.11.3    MIT                              compiled into MotionStudio   nlohmann_json-LICENSE.txt
+                                                                     .exe
+Plus Jakarta Sans         -         SIL Open Font License 1.1        embedded font                OFL-PlusJakartaSans.txt
+Lucide icons              -         ISC                              embedded icons               LICENSE-lucide.txt
 
 STEP import (OpenCASCADE component, installed into the user's folder or bundled):
 Open CASCADE Technology   7.9.3     LGPL v2.1 + OCCT exception       TK*.dll                      OCCT-LGPL-2.1.txt, OCCT-LGPL-EXCEPTION.txt
