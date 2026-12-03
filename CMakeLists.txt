@@ -225,7 +225,15 @@ set(SOURCES
     resources.qrc
 )
 
+if(WIN32)
+    # Icon and version info; a GUI program, so no console window opens with it
+    set(MS_RC_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/windows/MotionStudio.ico")
+    configure_file(resources/windows/MotionStudio.rc.in "${CMAKE_CURRENT_BINARY_DIR}/MotionStudio.rc" @ONLY)
+    list(APPEND SOURCES "${CMAKE_CURRENT_BINARY_DIR}/MotionStudio.rc")
+endif()
+
 add_executable(MotionStudio ${SOURCES})
+set_target_properties(MotionStudio PROPERTIES WIN32_EXECUTABLE ON)
 motionstudio_target_options(MotionStudio)
 motionstudio_runtime_dlls(MotionStudio)
 

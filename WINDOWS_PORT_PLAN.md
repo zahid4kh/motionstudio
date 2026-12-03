@@ -283,7 +283,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
   MS_OCCT_DIR to an OCCT 7.9.3 folder (README: Building on Windows →
   OpenCASCADE)."
   Linux with 7.6.3 must still find it exactly as before.
-- [ ] **App executable**:
+- [x] **App executable**:
   - `WIN32_EXECUTABLE ON` for `MotionStudio` only. The server and tests stay
     console programs.
   - Add `resources/windows/MotionStudio.rc` with the icon and VERSIONINFO.
