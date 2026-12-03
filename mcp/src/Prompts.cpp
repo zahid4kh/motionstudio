@@ -37,13 +37,39 @@ void addStandardPrompts(McpServer& server) {
         return QString(
             "The MotionStudio simulation misbehaves: %1\n\n"
             "Diagnose it step by step:\n"
-            "1. scene_check: any problem listed stops Play; explain each.\n"
-            "2. scene_info and signal_list: what exists; sequence_get for the sequences involved.\n"
-            "3. sim_reset, sim_play, then sim_wait a few seconds and read signals (signal_get) and actuators (actuator_get) to see "
-            "where it stops. Remember: position actuators hold until an operation or binding gives them a target; only enabled "
-            "speed actuators run by themselves.\n"
-            "4. Report the cause and propose the smallest fix; apply it only after the user agrees, after sim_reset.")
+            "1. scene_check: any problem listed stops Play; explain each. expr_check finds broken expressions.\n"
+            "2. automation_list: every signal, sensor, pose and sequence in full.\n"
+            "3. sim_reset, sim_play, sim_wait a few seconds, then runtime_status (what runs, warnings, held parts) and "
+            "sequence_status (which operation waits, and on what). sensor_read shows what a sensor sees. "
+            "Remember: position actuators hold until an operation or binding gives them a target; only enabled speed actuators "
+            "run by themselves.\n"
+            "4. timeline_values shows how signals changed over the run; interference_events lists collisions.\n"
+            "5. Report the cause and propose the smallest fix; apply it only after the user agrees, after sim_reset.")
             .arg(a.value("symptom").toString("not described"));
+    }});
+    server.addPrompt({"connect_plc", "Connect a PLC",
+                      "Expose the twin's signals to a PLC over Modbus TCP or OPC UA, or read a PLC's values.",
+                      {{"protocol", "modbus or opcua", true}, {"plc", "The PLC's OPC UA address (opc.tcp://…), if it is a server", false}},
+                      [](const QJsonObject& a) {
+        const bool modbus = a.value("protocol").toString().toLower().startsWith("mod");
+        return modbus ? QString(
+            "Connect a PLC to this MotionStudio twin over Modbus TCP.\n"
+            "1. signal_list: which signals the PLC writes (make them Input signals with signal_define) and which it reads.\n"
+            "2. modbus_assign gives every signal an address; modbus_status shows the map (coils and holding registers are written "
+            "by the PLC, discrete inputs and input registers read by it; a Real takes two registers, float32 high word first).\n"
+            "3. Ask the user whether the PLC is on another computer, then modbus_start (any: true for another computer).\n"
+            "4. Give the user the table to enter on the PLC side: signal, table, address, type.")
+            : QString(
+            "Connect a PLC to this MotionStudio twin over OPC UA%1.\n"
+            "1. signal_list: which signals the PLC writes (Input signals, signal_define) and which it reads.\n"
+            "2. opcua_start (ask whether the PLC is on another computer: any: true), then opcua_nodes (csv: true) for the tag list "
+            "to map on the PLC side.\n"
+            "3. Check it end to end: opcua_client_connect to the endpoint opcua_status reports, opcua_client_read a value, "
+            "opcua_client_write an input.%2")
+            .arg(a.contains("plc") ? " (the PLC also serves " + a.value("plc").toString() + ")" : QString(),
+                 a.contains("plc") ? QString("\n4. opcua_client_connect to %1 and opcua_client_browse it to find the PLC's own "
+                                             "variables; read and write them to test.").arg(a.value("plc").toString())
+                                   : QString());
     }});
     server.addPrompt({"explain_scene", "Explain the open scene",
                       "Describe what the open MotionStudio scene contains and how its automation works.", {},

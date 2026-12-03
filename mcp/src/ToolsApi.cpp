@@ -730,6 +730,63 @@ std::vector<Tool> motionTools() {
     };
 }
 
+std::vector<Tool> ioTools() {
+    const QJsonObject any_ = boolean("Listen on every network interface (a PLC on another machine); default: this computer only.");
+    const QJsonObject node = str("A node id: \"ns=1;s=Start\", \"ns=4;s=MAIN.bStart\", \"i=85\".");
+    return {
+        T("modbus_status", "modbus.status").set("io").readOnly()
+            .title("Modbus status")
+            .desc("Whether the Modbus TCP server runs (port, clients, requests) and the register map: each addressed signal's "
+                  "table (coil, discrete input, holding or input register), address and words, plus overlapping addresses."),
+        T("modbus_start", "modbus.start").set("io").openWorld()
+            .title("Start the Modbus server")
+            .desc("Starts (or restarts) the Modbus TCP server so a PLC can read and write signals. Port 502 needs admin rights on Linux.")
+            .arg("port", integer("Default 5020.")).arg("any", any_),
+        T("modbus_stop", "modbus.stop").set("io").idempotent().title("Stop the Modbus server").desc("Stops the Modbus TCP server."),
+        T("modbus_assign", "modbus.assign").set("io")
+            .title("Give signals Modbus addresses")
+            .desc("Every signal without an address gets the next free one in its table. Returns the map (modbus_status)."),
+        T("opcua_status", "opcua.status").set("io").readOnly()
+            .title("OPC UA server status")
+            .desc("Whether the OPC UA server runs: endpoint, sessions, how many nodes it publishes, inputs held from client writes."),
+        T("opcua_start", "opcua.start").set("io").openWorld()
+            .title("Start the OPC UA server")
+            .desc("Publishes every signal, actuator and status value as OPC UA variables (Input signals writable) with "
+                  "/Simulation Play/Pause/Reset methods, for PLCs, SCADA and HMIs.")
+            .arg("port", integer("Default 4840.")).arg("any", any_),
+        T("opcua_stop", "opcua.stop").set("io").idempotent().title("Stop the OPC UA server").desc("Stops the OPC UA server."),
+        T("opcua_nodes", "opcua.nodes").set("io").readOnly()
+            .title("OPC UA node list")
+            .desc("What the OPC UA server publishes for the current definitions: node id, path, type, writable, description; "
+                  "as CSV with csv: true (to map tags on the PLC side).")
+            .arg("csv", boolean("As CSV text.")),
+        T("opcua_client_status", "opcuaClient.status").set("io").readOnly()
+            .title("OPC UA client status").desc("Whether the OPC UA client is connected, and to what."),
+        T("opcua_client_connect", "opcuaClient.connect").set("io").openWorld()
+            .title("Connect to an OPC UA server")
+            .desc("Connects MotionStudio's OPC UA client to any server: a PLC, an HMI, or MotionStudio's own (opcua_start first).")
+            .arg("url", str("opc.tcp://host:port"), true).arg("timeout", num("Seconds (default 10).")),
+        T("opcua_client_disconnect", "opcuaClient.disconnect").set("io").idempotent()
+            .title("Disconnect the OPC UA client").desc("Closes the client's connection."),
+        T("opcua_client_browse", "opcuaClient.browse").set("io").readOnly().openWorld()
+            .title("Browse an OPC UA server")
+            .desc("The children of a node (default the Objects folder): node id, name, kind (object, variable, method).")
+            .arg("node", node),
+        T("opcua_client_read", "opcuaClient.read").set("io").readOnly().openWorld()
+            .title("Read an OPC UA value")
+            .desc("A variable's value, OPC UA type, status and whether it is writable. It stays subscribed: later reads are instant.")
+            .arg("node", node, true),
+        T("opcua_client_write", "opcuaClient.write").set("io").openWorld()
+            .title("Write an OPC UA value")
+            .desc("Writes a variable on the connected server, converted to the node's own type.")
+            .arg("node", node, true).arg("value", any("true/false, a number or a string."), true),
+        T("opcua_client_call", "opcuaClient.call").set("io").openWorld()
+            .title("Call an OPC UA method")
+            .desc("Calls a method without arguments (MotionStudio's: object ns=1;s=/Simulation, method ns=1;s=/Simulation/Play).")
+            .arg("object", str("The object node id that has the method."), true).arg("method", str("The method node id."), true),
+    };
+}
+
 std::vector<Tool> builderTools() {
     const QJsonObject where = pose("Where it stands (mm, degrees) in the parent's frame or `frame`; default the origin.");
     return {
@@ -852,6 +909,7 @@ const std::vector<std::pair<QString, QString>>& toolsets() {
         {"simulation", "Play, pause, reset, speed, wait"},
         {"robots", "Robots: joints, tool poses, joint and linear moves, motions"},
         {"walking", "Legged robots: walk, walk to, paths, footsteps"},
+        {"io", "PLC connections: Modbus TCP server, OPC UA server, OPC UA client"},
         {"builders", "Build robots and humanoids from presets, analyse a robot's reach"},
         {"motions", "Takes and clips: record, play, import, export, train motion models"},
     };
@@ -866,7 +924,7 @@ const QStringList& methodsWithoutTool() {
 std::vector<Tool> apiTools() {
     std::vector<Tool> all;
     for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), readTools(), editTools(), simulationTools(),
-                       robotTools(), walkingTools(), motionTools(), builderTools(), clipTools()})
+                       robotTools(), walkingTools(), motionTools(), builderTools(), clipTools(), ioTools()})
         for (Tool& t : group) all.push_back(std::move(t));
     return all;
 }
