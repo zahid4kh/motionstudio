@@ -27,6 +27,12 @@ int main(int argc, char* argv[]) {
     fmt.setVersion(3, 3);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
     fmt.setSamples(4); // MSAA
+#ifdef Q_OS_WIN
+    // Not forward-compatible: such a context refuses every glLineWidth above 1
+    // (Intel's driver does), so joint arrows, the gizmo and footprints would
+    // all be hairlines
+    fmt.setOption(QSurfaceFormat::DeprecatedFunctions);
+#endif
     QSurfaceFormat::setDefaultFormat(fmt);
 
     QApplication app(argc, argv);

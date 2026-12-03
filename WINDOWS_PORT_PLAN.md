@@ -351,7 +351,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
   - the `renderImage` export size.
 
   Linux at scale 1 must look identical.
-- [ ] **Line widths.** Query `GL_ALIASED_LINE_WIDTH_RANGE` once. When wide lines
+- [x] **Line widths.** Query `GL_ALIASED_LINE_WIDTH_RANGE` once. When wide lines
       aren't supported, clamp instead of erroring, or draw thick overlays
       (selected joint, gizmo) as screen-aligned quads. Check with
       `glGetError()` in a debug build on the laptop's GPU.
@@ -932,3 +932,11 @@ with the installed build:
 - Qt 6.11's stylesheet style gives a `NoButtons` spin box a 1 px edit field,
   so its text vanishes (Properties' XYZ fields were empty). The XYZ fields
   keep their buttons and the stylesheet shrinks them to 0 (`compact="true"`).
+- Line widths: the laptop's Intel UHD driver reports a 1–2047 range but
+  refuses every `glLineWidth` above 1 (GL_INVALID_VALUE) in the
+  forward-compatible core context Qt asks for by default, so every overlay was
+  a hairline. On Windows the default format sets `DeprecatedFunctions` (no
+  forward-compatible bit); wide lines then work with no GL errors.
+  `Viewport::lineWidth` scales by the device pixel ratio and clamps to the
+  range. Linux keeps its format: Mesa refuses wide lines the same way there,
+  so its overlays are probably 1 px too (the owner can try the option).

@@ -443,6 +443,15 @@ void Viewport::initializeGL() {
     buildGrid();
     buildAxisGizmo();
     buildWireResources();
+    GLfloat range[2] = {1.0f, 1.0f};
+    glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, range);
+    m_lineWidthMax = std::max(1.0f, range[1]);
+    while (glGetError() != GL_NO_ERROR) {}
+}
+
+void Viewport::lineWidth(float logical) {
+    const float px = m_exporting ? logical : logical * float(devicePixelRatioF());
+    glLineWidth(std::clamp(px, 1.0f, m_lineWidthMax));
 }
 
 int Viewport::glPx(int logical) const {
@@ -1034,7 +1043,7 @@ void Viewport::drawWireLines(const std::vector<float>& verts, const QVector3D& c
 
 void Viewport::drawPhysicsOverlays() {
     if (!m_wireShader) return;
-    glLineWidth(1.5f);
+    lineWidth(1.5f);
 
     for (auto& [id, rb] : m_scene->allRigidBodies()) {
         const SceneObject* obj = m_scene->getObject(id);
@@ -1112,7 +1121,7 @@ void Viewport::drawPhysicsOverlays() {
     drawFootprints();
     drawRoute();
     drawSectionOutline();
-    glLineWidth(1.0f);
+    lineWidth(1.0f);
 }
 
 void Viewport::sceneBounds(QVector3D* mn, QVector3D* mx) const {
@@ -1190,9 +1199,9 @@ void Viewport::drawSensors() {
             line(from - u * k, from + u * k);
             line(from - w * k, from + w * k);
             if (r.active) { line(to - u * k, to + u * k); line(to - w * k, to + w * k); }
-            glLineWidth(2.5f);
+            lineWidth(2.5f);
             drawWireLines(v, col, ident);
-            glLineWidth(1.5f);
+            lineWidth(1.5f);
         } else {
             const scenequery::Obb z = sensors::zone(*m_scene, sg.sensor);
             drawWireLines(wireBox(z.half.x() * 1.01f, z.half.y() * 1.01f, z.half.z() * 1.01f), col, obbMatrix(z));
@@ -1201,9 +1210,9 @@ void Viewport::drawSensors() {
                 const QMatrix4x4 f = scenequery::stripScale(m_scene->worldTransform(r.objectId));
                 const float k = std::max(0.02f, std::min({z.half.x(), z.half.y(), z.half.z()}) * 0.6f);
                 const std::vector<float> axes = {0, 0, 0, k, 0, 0,  0, 0, 0, 0, k, 0,  0, 0, 0, 0, 0, k};
-                glLineWidth(2.5f);
+                lineWidth(2.5f);
                 drawWireLines(axes, col, f);
-                glLineWidth(1.5f);
+                lineWidth(1.5f);
             }
         }
     }
@@ -1225,9 +1234,9 @@ void Viewport::drawSensors() {
     for (auto& [id, sink] : m_scene->allSinks()) {
         if (!sensors::problem(*m_scene, sink.zone).isEmpty()) continue;
         const scenequery::Obb z = sensors::zone(*m_scene, sink.zone);
-        glLineWidth(2.0f);
+        lineWidth(2.0f);
         drawWireLines(wireBox(z.half.x() * 1.01f, z.half.y() * 1.01f, z.half.z() * 1.01f), rgb(c.danger), obbMatrix(z));
-        glLineWidth(1.5f);
+        lineWidth(1.5f);
     }
 }
 
@@ -1249,7 +1258,7 @@ void Viewport::drawFootprints() {
             -hl, y, -hw,  hl, y, -hw,   hl, y, -hw,  hl, y, hw,   hl, y, hw,  -hl, y, hw,   -hl, y, hw,  -hl, y, -hw,
             hl * 0.55f, y, -hw,  hl, y, 0,   hl, y, 0,  hl * 0.55f, y, hw,
         };
-        glLineWidth(f.done ? 1.0f : 2.0f);
+        lineWidth(f.done ? 1.0f : 2.0f);
         drawWireLines(v, rgb(f.side == 0 ? c.info : c.warning), f.frame, f.done ? 0.35f : 0.95f);
     }
     // The way: a line through the footprints still to come
@@ -1264,10 +1273,10 @@ void Viewport::drawFootprints() {
         first = false;
     }
     if (!path.empty()) {
-        glLineWidth(1.0f);
+        lineWidth(1.0f);
         drawWireLines(path, rgb(c.muted), QMatrix4x4(), 0.6f);
     }
-    glLineWidth(1.5f);
+    lineWidth(1.5f);
 }
 
 // ── Floor points and routes ─────────────────────────────────────────────────
@@ -1339,7 +1348,7 @@ void Viewport::drawRoute() {
         for (const auto& [a, b] : {std::pair{e, tip}, std::pair{tip, l}, std::pair{tip, rr}})
             line.insert(line.end(), {float(a.x()), y, float(a.y()), float(b.x()), y, float(b.y())});
     }
-    glLineWidth(2.0f);
+    lineWidth(2.0f);
     if (!line.empty()) drawWireLines(line, rgb(c.info), QMatrix4x4(), 0.9f);
     if (!rings.empty()) drawWireLines(rings, rgb(c.info), QMatrix4x4(), 0.95f);
     // Where a click would put the next point
@@ -1348,11 +1357,11 @@ void Viewport::drawRoute() {
         line.clear();
         ring(*m_floorHover, r);
         if (last) line.insert(line.end(), {float(last->x()), y, float(last->y()), float(m_floorHover->x()), y, float(m_floorHover->y())});
-        glLineWidth(1.0f);
+        lineWidth(1.0f);
         drawWireLines(rings, rgb(c.warning), QMatrix4x4(), 0.8f);
         if (!line.empty()) drawWireLines(line, rgb(c.muted), QMatrix4x4(), 0.6f);
     }
-    glLineWidth(1.5f);
+    lineWidth(1.5f);
 }
 
 void Viewport::drawRouteLabels(QPainter& p) {
@@ -1591,7 +1600,7 @@ void Viewport::drawTranslateGizmo() {
     QMatrix4x4 ident; ident.setToIdentity();
 
     glDisable(GL_DEPTH_TEST);
-    glLineWidth(3.0f);
+    lineWidth(3.0f);
 
     for (int i = 0; i < 3; i++) {
         QVector3D ax(kAxData[i][0], kAxData[i][1], kAxData[i][2]);
@@ -1620,7 +1629,7 @@ void Viewport::drawTranslateGizmo() {
     }
 
     glEnable(GL_DEPTH_TEST);
-    glLineWidth(1.0f);
+    lineWidth(1.0f);
 }
 
 // ── Axis gizmo ────────────────────────────────────────────────────────────────
@@ -1644,7 +1653,7 @@ void Viewport::drawAxisGizmo(){
     m_gridShader->setUniformValue("proj", m_gizmoProj);
 
     glBindVertexArray(m_axisVao);
-    glLineWidth(2.5f);
+    lineWidth(2.5f);
 
     m_gridShader->setUniformValue("lineColor", QVector3D(0.92f, 0.18f, 0.18f));
     glDrawArrays(GL_LINES, 0, 2);
@@ -1654,7 +1663,7 @@ void Viewport::drawAxisGizmo(){
     glDrawArrays(GL_LINES, 4, 2);
 
     glBindVertexArray(0);
-    glLineWidth(1.0f);
+    lineWidth(1.0f);
     m_gridShader->release();
 
     glDisable(GL_SCISSOR_TEST);

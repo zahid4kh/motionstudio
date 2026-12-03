@@ -319,6 +319,11 @@ private:
     // pixels for glViewport/glScissor: × devicePixelRatio on screen (125 %,
     // 150 % … display scaling), 1 for renderImage's FBO, which is in pixels
     int              glPx(int logical) const;
+    // glLineWidth in logical pixels: scaled like glPx and clamped to the range
+    // the driver supports (core contexts may only draw 1 px lines, and a wider
+    // request is then a GL error)
+    void             lineWidth(float logical);
+    float            m_lineWidthMax = 1.0f;
 
     // Translate gizmo
     int       m_gizmoHoveredAxis  = -1;   // 0=X, 1=Y, 2=Z
