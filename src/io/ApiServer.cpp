@@ -962,7 +962,7 @@ QJsonValue ApiServer::humanoidWalkTo(const QJsonObject& p, Call& c) {
     QJsonObject q = p;
     if (!p.value("x").isDouble() || !p.value("z").isDouble())
         fail("bad_request", "give \"x\" and \"z\" (mm) of where to walk; \"heading\" (degrees) is optional");
-    q["points"] = QJsonArray{QJsonArray{p.value("x"), p.value("z")}};
+    q["points"] = QJsonArray{QJsonValue(QJsonArray{p.value("x"), p.value("z")})};
     return humanoidWalkPath(q, c);
 }
 

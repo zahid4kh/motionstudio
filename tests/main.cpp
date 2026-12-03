@@ -3418,9 +3418,9 @@ TEST(apiServerRecordsAndPlaysATake) {
 
     // Refused: no joint and no place, rows of the wrong length
     CHECK(errorCode(c.call("robot.play", {{"robot", name}, {"columns", QJsonArray{"t", "foo"}},
-                                           {"rows", QJsonArray{QJsonArray{0, 1}}}})) == "bad_request");
+                                           {"rows", QJsonArray{QJsonValue(QJsonArray{0, 1})}}})) == "bad_request");
     CHECK(errorCode(c.call("robot.play", {{"robot", name}, {"columns", QJsonArray{"t", "LKnee"}},
-                                           {"rows", QJsonArray{QJsonArray{0}}}})) == "bad_request");
+                                           {"rows", QJsonArray{QJsonValue(QJsonArray{0})}}})) == "bad_request");
     CHECK(errorCode(c.call("take.start", {{"robot", name}, {"rate", -1}})) == "bad_request");
 }
 
@@ -3468,9 +3468,9 @@ TEST(apiServerWalksFootsteps) {
     CHECK_NEAR(st.value("z").toDouble(), -50 - 300 * std::sin(qDegreesToRadians(20.0)), 0.1);
 
     // Refused before it moves
-    CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"frame", "robot"}, {"steps", QJsonArray{QJsonArray{3000, 0, 0}}}})) == "bad_request");
-    CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"frame", "robot"}, {"steps", QJsonArray{QJsonArray{0, 0, 120}}}})) == "bad_request");
-    CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"steps", QJsonArray{QJsonArray{0, 0}}}})) == "bad_request");
+    CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"frame", "robot"}, {"steps", QJsonArray{QJsonValue(QJsonArray{3000, 0, 0})}}})) == "bad_request");
+    CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"frame", "robot"}, {"steps", QJsonArray{QJsonValue(QJsonArray{0, 0, 120})}}})) == "bad_request");
+    CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"steps", QJsonArray{QJsonValue(QJsonArray{0, 0})}}})) == "bad_request");
     CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"steps", QJsonArray{}}})) == "bad_request");
     CHECK(errorCode(c.call("humanoid.steps", {{"robot", name}, {"first", "middle"}, {"steps", steps}})) == "bad_request");
 }
@@ -3517,7 +3517,7 @@ TEST(apiServerWalksAHumanoid) {
     CHECK_NEAR(st.value("z").toDouble(), 0, 0.1);
 
     // To an object's spot, then a square in its own frame (z to its right)
-    r = c.call("humanoid.walkPath", {{"robot", name}, {"points", QJsonArray{QJsonArray{0, 0}}}, {"frame", "Spot"},
+    r = c.call("humanoid.walkPath", {{"robot", name}, {"points", QJsonArray{QJsonValue(QJsonArray{0, 0})}}, {"frame", "Spot"},
                                      {"heading", 0}, {"speed", 400}});
     CHECK(result(r).value("state").toString() == "done");
     st = result(c.call("humanoid.state", {{"robot", name}}));
