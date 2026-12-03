@@ -742,7 +742,7 @@ Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
 `.iss`, licences) go in `windows/`. Outputs go in `windows/dist/` and
 `windows/stage/` (gitignored).
 
-- [ ] `scripts\win\package\package.ps1`:
+- [x] `scripts\win\package\package.ps1`:
   - builds `RelWithDebInfo` (or `Release`) with the preset;
   - `cmake --install` into `windows\stage\`;
   - runs `windeployqt --release --no-translations --compiler-runtime` on
@@ -760,12 +760,12 @@ Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
   - Then check every import of every staged exe and DLL with
     `dumpbin /dependents`: each must be staged or in System32, else stop.
     This is what plm-center's `check-package.ps1` does.
-- [ ] `scripts\win\package\check-package.ps1`:
+- [x] `scripts\win\package\check-package.ps1`:
   - installs silently into a scratch folder;
   - runs `motionstudio-server.exe --help` and a STEP import with a PATH of
     Windows folders only;
   - uninstalls and checks that everything is gone.
-- [ ] **Installer:** Inno Setup (`windows/MotionStudio.iss`), built by
+- [x] **Installer:** Inno Setup (`windows/MotionStudio.iss`), built by
       `scripts\win\package\package.ps1` when `iscc` is found. Inno Setup 6
       is probably already installed per user for plm-center; check with
       `where iscc`.
@@ -780,11 +780,11 @@ Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
     the runtime pack's DLLs to `{app}\occt\bin` (location 2 in §7). This is the
     offline variant; the default installer leaves it out and the app offers the
     download.
-- [ ] **Portable zip** of the stage folder, too.
+- [x] **Portable zip** of the stage folder, too.
 - [ ] VC++ runtime: either app-local CRT DLLs from `--compiler-runtime` or
       `vc_redist.x64.exe` run by the installer. Test on a clean Windows (a VM
       or Windows Sandbox) where no VS is installed.
-- [ ] Code signing: not available. Write in the README that SmartScreen will
+- [x] Code signing: not available. Write in the README that SmartScreen will
       warn ("More info → Run anyway") until the installer is signed.
 - [x] App version: one place (CMake `project(VERSION)`) feeds `main.cpp`
       (`setApplicationVersion` is hard-coded `"0.1.0"` today), the `.rc` and the
@@ -1045,3 +1045,16 @@ with the installed build:
   `--occt <dir>` looks only there (`StepBackend::setFirstDir`). Checked:
   empty folder → `step_unavailable`, `D:\occt\7.9.3` and the app-installed
   component → screw.step imports.
+- Phase 8: `windows/MotionStudio.iss` (AppId A522E4B1-…, per user with an
+  all-users option, AppUserModelID on the shortcuts = the one main.cpp sets,
+  `.mstudio` ProgID + "Open with" for `.step/.stp`, the old version
+  uninstalled first, user data kept unless the uninstaller is told otherwise,
+  optional `/DOcctDir` task → `{app}\occt`). Stage = `cmake --install
+  --component MotionStudio` + windeployqt + the MSVC CRT and OpenMP DLLs.
+  `opengl32sw.dll` is left out on purpose (Mesa llvmpipe, GL 3.0; the
+  viewport needs 3.3). windeployqt deploys the SVG icon engine and the TLS
+  backend by itself; the script checks they are there. Result 0.1.0: 57
+  files, 56 MB staged, 18 MB setup, 23 MB portable zip; `check-package.ps1`
+  (install into a path with a space and an umlaut, Windows-only PATH, server,
+  STEP import with and without `--occt`, the app's window, uninstall) passes.
+  Not done yet: a clean Windows (Sandbox/VM) without Visual Studio.

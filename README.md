@@ -172,6 +172,33 @@ For a folder with everything in `bin\`, `%MS_OCCT_DIR%\bin` is enough.
 
 If you already use vcpkg, `vcpkg install opencascade:x64-windows` works as well; it is found through its CMake package. Then point the app at vcpkg's `installed\x64-windows` folder with the `occt/dir` setting. `-DMOTIONSTUDIO_STEP=OFF` builds without STEP import.
 
+#### Windows packages
+
+The installer is per user (no administrator rights, `%LOCALAPPDATA%\Programs\MotionStudio`) and brings Qt, MuJoCo and the MSVC runtime with it. Build it from a Developer PowerShell for VS, with Qt's `bin` folder on `PATH`:
+
+```powershell
+# 1. A release build that doesn't look in this PC's OpenCASCADE folder
+cmake --preset windows-release -B build-release -DCMAKE_BUILD_TYPE=Release -DMOTIONSTUDIO_DEV_OCCT=OFF
+cmake --build build-release
+
+# 2. The program folder: programs, MotionStudioStep.dll, mujoco.dll, licences
+cmake --install build-release --component MotionStudio --prefix windows\stage
+
+# 3. Qt's DLLs and plugins (the SVG icon engine and the TLS backend must be there)
+windeployqt --release --no-translations --no-compiler-runtime windows\stage\MotionStudio.exe windows\stage\motionstudio-server.exe
+
+# 4. The MSVC runtime and OpenMP next to them (OpenCASCADE's FreeImage needs vcomp140.dll)
+copy "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" windows\stage
+copy "$env:VCToolsRedistDir\x64\Microsoft.VC*.OpenMP\*.dll" windows\stage
+
+# 5. The installer (Inno Setup 6), version as in CMakeLists.txt's project()
+iscc /DAppVersion=0.1.0 /DSourceDir=$PWD\windows\stage /DOutputDir=$PWD\windows\dist windows\MotionStudio.iss
+```
+
+The result is `windows\dist\MotionStudio-<version>-setup.exe`. A zip of `windows\stage` works as a portable copy. Add `/DOcctDir=<extracted OCCT runtime pack>` to `iscc` for an offline installer with an optional "STEP import support" task. Without it, the app offers the OpenCASCADE download the first time STEP import is used.
+
+The installer isn't code-signed yet, so Windows SmartScreen warns when it starts: click **More info › Run anyway**.
+
 ## Quick start
 
 The fastest way in is a template: **File › Open Template…**, pick one (the 6-axis robot cell, a sensor & gripper cell, a part flow cell, a humanoid patrol, an indexing table, a pick & place arm, a pendulum, a solar system …), press **Play**, and switch **Start** ON in **Automation › Runtime** (Ctrl+J opens the panel).

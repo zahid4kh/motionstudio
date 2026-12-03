@@ -19,6 +19,7 @@ dist/
 .build-venv/
 
 # Windows build outputs (see WINDOWS_PORT_PLAN.md)
+build-release/
 windows/dist/
 windows/stage/
 windows/occt-src/
