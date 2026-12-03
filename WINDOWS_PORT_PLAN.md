@@ -409,7 +409,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
   - The `setDesktopFileName` call is harmless.
   - Opening a `.mstudio` or `.step` given as `argv[1]` already works
     (`src/main.cpp`). Check paths with spaces from Explorer.
-- [ ] **Keyboard.** The app uses a custom menu widget (`m_menuBar`). Check that
+- [x] **Keyboard.** The app uses a custom menu widget (`m_menuBar`). Check that
       Alt and Alt+letter open menus on Windows, and that Alt+V (Hide/Show) and
       Alt+W (View menu) don't fight Windows' own shortcuts.
 - [ ] **Fonts and theme.** The bundled Plus Jakarta Sans should render the same
@@ -962,3 +962,8 @@ with the installed build:
   Explorer passes it; title and status bar show the name right. Double-click
   from Explorer needs the file association (Phase 8 installer). Video export
   passes paths to ffmpeg as QProcess arguments (no shell quoting).
+- Keyboard checked with SendKeys: Alt+F opens File, Alt+W opens View, Alt+V
+  hides the selected part (status bar says so); nothing is taken by Windows.
+- Seen while testing, not Windows-specific: when the viewport is narrower
+  than ~700 px, its right-hand button group (IK, Section, Lighting, Floor)
+  covers Front/Top/Side.
