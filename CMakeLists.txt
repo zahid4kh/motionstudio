@@ -76,16 +76,24 @@ endif()
 
 # OpenCASCADE (OCCT) — STEP import. Optional, same pattern as MuJoCo:
 # without it, STEP import is compiled out (no OCCT_ENABLED define).
-find_path(OCCT_INCLUDE_DIR NAMES opencascade/STEPCAFControl_Reader.hxx)
-find_library(OCCT_TKXDESTEP_LIB NAMES TKXDESTEP)
-if(OCCT_INCLUDE_DIR AND OCCT_TKXDESTEP_LIB)
-    message(STATUS "OpenCASCADE found (${OCCT_TKXDESTEP_LIB}) — STEP import enabled")
-    set(OCCT_FOUND TRUE)
+# cmake/FindOcct.cmake says where it looks (Windows folder, CMake package,
+# system packages); -DMOTIONSTUDIO_STEP=OFF builds without it.
+option(MOTIONSTUDIO_STEP "STEP import with OpenCASCADE, when found" ON)
+set(OCCT_FOUND FALSE)
+if(MOTIONSTUDIO_STEP)
+    include(cmake/FindOcct.cmake)
+endif()
+if(OCCT_FOUND)
+    message(STATUS "OpenCASCADE ${OCCT_VERSION} found (${OCCT_LIBRARY_DIR}) — STEP import enabled")
+elseif(NOT MOTIONSTUDIO_STEP)
+    message(STATUS "STEP import is off (MOTIONSTUDIO_STEP=OFF)")
+elseif(WIN32)
+    message(WARNING "OpenCASCADE not found: STEP import is off. Set MS_OCCT_DIR to an OCCT 7.9.3 "
+                    "folder (README: Building on Windows → OpenCASCADE).")
 else()
     message(WARNING "OpenCASCADE not found. STEP import will be disabled. "
                     "Install libocct-data-exchange-dev, libocct-ocaf-dev, "
                     "libocct-modeling-algorithms-dev to enable it.")
-    set(OCCT_FOUND FALSE)
 endif()
 
 # open62541 — the OPC UA server (Tools › OPC UA). Optional, on by default:
@@ -170,15 +178,7 @@ if(MOTIONSTUDIO_OPCUA)
 endif()
 
 if(OCCT_FOUND)
-    target_include_directories(MotionStudioCore PRIVATE "${OCCT_INCLUDE_DIR}/opencascade")
-    get_filename_component(OCCT_LIB_DIR "${OCCT_TKXDESTEP_LIB}" DIRECTORY)
-    target_link_directories(MotionStudioCore PUBLIC "${OCCT_LIB_DIR}")
-    target_link_libraries(MotionStudioCore PUBLIC
-        TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep
-        TKGeomAlgo TKTopAlgo TKShHealing TKMesh
-        TKXSBase TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP
-        TKCDF TKLCAF TKCAF TKXCAF TKXDESTEP
-    )
+    target_link_libraries(MotionStudioCore PUBLIC occt::step)
     target_compile_definitions(MotionStudioCore PUBLIC OCCT_ENABLED)
 endif()
 
@@ -264,7 +264,6 @@ if(MOTIONSTUDIO_TESTS)
     endif()
     if(OCCT_FOUND)
         # The STEP import test writes its own small assembly with OCCT
-        target_include_directories(MotionStudioTests PRIVATE "${OCCT_INCLUDE_DIR}/opencascade")
         target_link_libraries(MotionStudioTests PRIVATE TKPrim)
     endif()
 endif()

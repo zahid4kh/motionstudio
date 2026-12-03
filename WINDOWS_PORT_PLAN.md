@@ -263,7 +263,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
   - A `POST_BUILD` step (or `$<TARGET_RUNTIME_DLLS:…>` with CMake ≥ 3.21) that
     copies `mujoco.dll` next to all three executables.
   - Linux keeps the `.so` path.
-- [ ] **OCCT find** (prepares Phase 4), in `cmake/FindOcct.cmake` or inline,
+- [x] **OCCT find** (prepares Phase 4), in `cmake/FindOcct.cmake` or inline,
       in this order:
   1. **Windows layout from `get-occt.ps1`** (§8a): `$ENV{MS_OCCT_DIR}`, else
      `D:/occt/7.9.3`, holding `inc/Standard.hxx` and `lib/TKernel.lib`. This
@@ -290,7 +290,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
   - Make `resources/windows/MotionStudio.ico` from `icon-1024x1024.png`
     (16, 24, 32, 48, 64, 128, 256 px). Generate it once with Qt, a small script
     or ImageMagick, and commit the `.ico`.
-- [ ] Build and fix compile errors. Expect:
+- [x] Build and fix compile errors. Expect:
   - `M_PI`, `/utf-8` problems.
   - `min`/`max` macro clashes.
   - GCC-only extensions: VLAs, `__builtin_*`, designated initializers in the
@@ -303,7 +303,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
 - [x] The **open62541** FetchContent build with MSVC: it should just work (it
       picks the `win32` architecture and links `ws2_32`/`iphlpapi` itself). If
       Python isn't found, pass `-DPython3_EXECUTABLE=`.
-- [ ] Run the tests (`build\MotionStudioTests.exe`). Fix real failures. Some
+- [x] Run the tests (`build\MotionStudioTests.exe`). Fix real failures. Some
       floating-point checks may sit right at their tolerance on MSVC; loosen a
       tolerance only after confirming the result is right, and say so in the
       commit.
@@ -897,3 +897,14 @@ with the installed build:
   in `ua_util.c`, so `SecureZeroMemory` is undeclared and the link fails on
   MSVC. Fixed by force-including `cmake/open62541-win32-prelude.h` into that
   one file.
+- OCCT 7.9.3 STEP import links `TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep
+  TKGeomAlgo TKTopAlgo TKShHealing TKMesh TKXSBase TKDE TKDESTEP TKCDF TKLCAF
+  TKCAF TKVCAF TKXCAF TKService TKV3d` (+ `TKPrim` for the test fixture);
+  nothing else was needed. `cmake/FindOcct.cmake` gives the target
+  `occt::step` (SYSTEM includes). On Linux it tries the system packages
+  before `find_package(OpenCASCADE CONFIG)`, so Debian's 7.6.3 is found the
+  same way as before.
+- Until Phase 4 the dev build links OCCT at compile time, so running the
+  tests needs `D:\occt\7.9.3\bin` on PATH (session only; no DLLs copied).
+- `windows.h` (pulled in by OCCT headers) defines `far` and `near` as empty
+  macros: never use them as identifiers.
