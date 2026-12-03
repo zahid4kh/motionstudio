@@ -297,6 +297,7 @@ endif()
 
 add_executable(MotionStudio ${SOURCES})
 set_target_properties(MotionStudio PROPERTIES WIN32_EXECUTABLE ON)
+target_compile_definitions(MotionStudio PRIVATE MS_VERSION="${PROJECT_VERSION}")   # project(VERSION) is the one place
 motionstudio_target_options(MotionStudio)
 motionstudio_runtime_dlls(MotionStudio)
 

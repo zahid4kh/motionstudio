@@ -786,7 +786,7 @@ Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
       or Windows Sandbox) where no VS is installed.
 - [ ] Code signing: not available. Write in the README that SmartScreen will
       warn ("More info → Run anyway") until the installer is signed.
-- [ ] App version: one place (CMake `project(VERSION)`) feeds `main.cpp`
+- [x] App version: one place (CMake `project(VERSION)`) feeds `main.cpp`
       (`setApplicationVersion` is hard-coded `"0.1.0"` today), the `.rc` and the
       installer.
 

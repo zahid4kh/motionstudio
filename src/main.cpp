@@ -37,7 +37,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName("MotionStudio");
-    app.setApplicationVersion("0.1.0");
+    app.setApplicationVersion(MS_VERSION);
     app.setDesktopFileName("motionstd");
     app.setWindowIcon(QIcon(":/icon.png"));
     Theme::apply(app);
