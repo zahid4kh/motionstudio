@@ -208,3 +208,5 @@ Development is AI-assisted, with features planned and reviewed deliberately rath
 ## License
 
 [MIT](LICENSE)
+
+MotionStudio builds on [MuJoCo](https://mujoco.org) (Apache 2.0), [open62541](https://www.open62541.org/) (MPL-2.0), [Open CASCADE Technology](https://dev.opencascade.org) (LGPL-2.1 with the OCCT exception, loaded as separate DLLs) and Qt (LGPL v3). [windows/licenses/THIRD_PARTY_NOTICES.txt](windows/licenses/THIRD_PARTY_NOTICES.txt) lists everything shipped on Windows, with the licence texts next to it.

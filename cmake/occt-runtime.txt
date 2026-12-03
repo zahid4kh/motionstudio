@@ -1,0 +1,40 @@
+# The OpenCASCADE 7.9.3 DLLs MotionStudioStep.dll needs at run time, one per line
+# (from <OCCT>\bin). Found with dumpbin /dependents, recursively from the plugin,
+# stopping at system, C++ runtime and Qt DLLs. The STEP/XCAF reader pulls in
+# TKVCAF -> TKV3d -> TKService, which loads FreeType, FreeImage, ffmpeg and
+# OpenVR although STEP import never uses them. FreeImage also needs
+# VCOMP140.DLL (the MSVC OpenMP runtime), which the installer ships.
+# Checked by importing a STEP file with only these DLLs in the OCCT folder.
+# Used by the runtime pack, the in-app installer (official zip) and packaging.
+TKernel.dll
+TKMath.dll
+TKBRep.dll
+TKTopAlgo.dll
+TKMesh.dll
+TKXSBase.dll
+TKDESTEP.dll
+TKCDF.dll
+TKLCAF.dll
+TKXCAF.dll
+tbb12.dll
+jemalloc.dll
+TKGeomBase.dll
+TKG3d.dll
+TKG2d.dll
+TKGeomAlgo.dll
+TKShHealing.dll
+TKDE.dll
+TKVCAF.dll
+TKV3d.dll
+TKService.dll
+TKCAF.dll
+TKHLR.dll
+openvr_api.dll
+FreeImage.dll
+freetype.dll
+avcodec-57.dll
+avformat-57.dll
+swscale-4.dll
+avutil-55.dll
+TKBO.dll
+TKPrim.dll

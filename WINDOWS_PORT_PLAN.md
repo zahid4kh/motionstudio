@@ -524,7 +524,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
 
 ### 8a. Developers: `scripts/win/occt/get-occt.ps1` and the manual steps
 
-- [ ] Port plm-center's `scripts\win\get-occt.ps1` (at
+- [x] Port plm-center's `scripts\win\get-occt.ps1` (at
       `~/QT_PROJECTS/plm-center/scripts/win/get-occt.ps1` on the Linux machine;
       ask the owner to copy it over if it isn't on the laptop) to
       `scripts\win\occt\get-occt.ps1` (gitignored, see §0), plus a
@@ -560,7 +560,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
 
 ### 8b. The runtime DLL list
 
-- [ ] `cmake/occt-runtime.txt` (committed, because the app compiles it in
+- [x] `cmake/occt-runtime.txt` (committed, because the app compiles it in
       for source B and CMake reads it): the DLLs `MotionStudioStep.dll` needs at run
       time, one per line. Find them with `dumpbin /dependents`, recursively,
       starting from the plugin, stopping at system and CRT DLLs.
@@ -575,7 +575,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
       but MotionStudio doesn't (e.g. `TKDEIGES`, `TKHLR`, `TKBO` if unused).
       Verify by loading the plugin with only the listed DLLs in a scratch
       folder.
-- [ ] Licence texts for every DLL on the list, collected into
+- [x] Licence texts for every DLL on the list, collected into
       `windows/licenses/` (committed):
   - OCCT LGPL-2.1 + exception;
   - FreeImage, FreeType, oneTBB and jemalloc from the zip's `3rdparty-vc14-64`;
@@ -992,3 +992,13 @@ with the installed build:
   installed."; with the dev OCCT (still off PATH) it loads the plugin and
   reads files; with `occt/dir` at a folder holding TKernel and TKMath only it
   says "TKBRep.dll is missing from the OpenCASCADE installation in …".
+- `get-occt.ps1` ported to `scripts\win\occt\` (gitignored) with the zip's
+  SHA-256 pinned; it reports an existing valid `D:\occt\7.9.3` and leaves it
+  alone. `occt-deps.ps1` there regenerates the runtime list.
+- `cmake/occt-runtime.txt`: 32 DLLs, 61 MB. plm-center's list minus TKBool
+  and TKDEIGES (not needed by the plugin). Checked: with `occt/dir` at a
+  folder holding only these, `scene.import` of OCCT's `screw.step` works.
+- `windows/licenses/`: OCCT and third-party texts as in plm-center (OCCT texts
+  identical to the zip's), plus MuJoCo, open62541 and Qt; versions from the
+  zip's `3rdparty-vc14-64` folder names; FFmpeg 3.3.4's DLLs say "LGPL version
+  2.1 or later".

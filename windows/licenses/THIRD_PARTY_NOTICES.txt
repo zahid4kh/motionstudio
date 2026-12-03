@@ -1,0 +1,42 @@
+MotionStudio - third-party software
+===================================
+
+MotionStudio is MIT-licensed (see LICENSE in the program folder). The program
+folder, and the OpenCASCADE component MotionStudio can install for STEP
+import, also contain the libraries below. They are unchanged builds as
+published by their authors, loaded as separate DLLs unless noted, and each
+stays under its own licence; the licence texts are in this folder.
+
+Library                   Version   Licence                          Files                        Licence text
+------------------------  --------  -------------------------------  ---------------------------  ---------------------------------
+Qt                        6.11.3    LGPL v3                          Qt6*.dll, plugin folders     Qt-LICENSE.txt
+MuJoCo                    3.10.0    Apache 2.0                       mujoco.dll                   MuJoCo-LICENSE.txt,
+                                                                                                  MuJoCo-THIRD_PARTY_NOTICES.txt
+open62541                 1.4.16    Mozilla Public License 2.0       linked into the programs     open62541-LICENSE.txt
+Plus Jakarta Sans         -         SIL Open Font License 1.1        embedded font                (resources/fonts/OFL-PlusJakartaSans.txt)
+Lucide icons              -         ISC                              embedded icons               (resources/icons/LICENSE-lucide.txt)
+
+STEP import (OpenCASCADE component, installed into the user's folder or bundled):
+Open CASCADE Technology   7.9.3     LGPL v2.1 + OCCT exception       TK*.dll                      OCCT-LGPL-2.1.txt, OCCT-LGPL-EXCEPTION.txt
+oneTBB                    2021.13   Apache 2.0                       tbb12.dll                    TBB-LICENSE.txt
+jemalloc                  5.3.0     BSD 2-clause                     jemalloc.dll                 jemalloc-COPYING.txt
+FreeType                  2.13.3    FreeType License (FTL)           freetype.dll                 FreeType-LICENSE.txt
+FreeImage                 3.18.0    FreeImage Public License 1.0     FreeImage.dll                FreeImage-license.txt
+FFmpeg                    3.3.4     LGPL v2.1 or later               avcodec-57.dll, avformat-57  OCCT-LGPL-2.1.txt (same text)
+                                                                     .dll, avutil-55.dll,
+                                                                     swscale-4.dll
+OpenVR                    1.14.15   BSD 3-clause                     openvr_api.dll               OpenVR-LICENSE.txt
+Microsoft Visual C++      14.x      Visual Studio redistributable    msvcp140*.dll, vcruntime140  (Microsoft Software License Terms
+runtime and OpenMP                  files                            *.dll, vcomp140.dll          of Visual Studio)
+
+Notes
+- OpenCASCADE loads FreeType, FreeImage, FFmpeg and OpenVR through its
+  visualisation toolkit; MotionStudio itself does not use them.
+- FreeType: portions of this software are copyright (c) The FreeType Project
+  (www.freetype.org). All rights reserved.
+- The LGPL libraries can be replaced: put a compatible build of the same DLL
+  into the program folder (Qt) or the OpenCASCADE component folder. Their
+  source code is available from the authors: Qt https://download.qt.io,
+  Open CASCADE https://dev.opencascade.org, FFmpeg https://ffmpeg.org.
+- open62541's source code is at https://github.com/open62541/open62541
+  (tag v1.4.16); MotionStudio uses it unmodified.
