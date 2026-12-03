@@ -339,7 +339,7 @@ config", "Windows app icon and version info".
 
 Each item is its own commit. Where the owner must look, give them a click list.
 
-- [ ] **HiDPI viewport.** Use `width() * devicePixelRatioF()` (rounded) for
+- [x] **HiDPI viewport.** Use `width() * devicePixelRatioF()` (rounded) for
       every `glViewport`, every FBO size and every `glReadPixels`/pick buffer.
       Keep mouse → ray conversion in logical coordinates, consistent with
       `Camera::ray()`. QPainter overlays stay logical. Check:
@@ -940,3 +940,7 @@ with the installed build:
   `Viewport::lineWidth` scales by the device pixel ratio and clamps to the
   range. Linux keeps its format: Mesa refuses wide lines the same way there,
   so its overlays are probably 1 px too (the owner can try the option).
+- HiDPI checked at 125 % here: the scene fills the view, picking selects the
+  object under the cursor, a ViewCube face click turns the view, edge buttons
+  sit in the corners. Gizmo, Measure, Assemble and floor picks share the same
+  logical-pixel `Camera::ray()` path. Not checked: 150–200 % (owner).
