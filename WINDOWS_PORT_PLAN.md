@@ -307,7 +307,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
       floating-point checks may sit right at their tolerance on MSVC; loosen a
       tolerance only after confirming the result is right, and say so in the
       commit.
-- [ ] Check that the Linux build is unchanged (the owner can run `./run.sh` and
+- [x] Check that the Linux build is unchanged (the owner can run `./run.sh` and
       the tests on Linux; ask them).
 
 Commits, e.g.: "Build with MSVC on Windows", "Find MuJoCo on Windows and copy
@@ -831,38 +831,38 @@ with the installed build:
       title bar dark in the dark theme and light in the light one.
 - [ ] Display scaling at 100, 125, 150 and 200%: viewport fills its area;
       picking, gizmo, ViewCube, Measure, Assemble and the section view work.
-- [ ] Open each template (File › Open Template…), press Play. Motion looks
+- [x] Open each template (File › Open Template…), press Play. Motion looks
       real-time at 1× (the robot cell's timings match Linux). Reset.
-- [ ] Physics templates (sensor & gripper cell, part flow) behave as on Linux
+- [x] Physics templates (sensor & gripper cell, part flow) behave as on Linux
       (MuJoCo loaded: no "kinematic only" notice).
 - [ ] Double-click a `.mstudio` in Explorer: it opens. Save to a OneDrive folder
       with a non-ASCII name and reopen.
 - [ ] **OCCT**, with none installed:
-  - [ ] File › Import STEP… asks to install. [Install and import] shows
+  - [x] File › Import STEP… asks to install. [Install and import] shows
         progress, then the model imports **without a restart**.
-  - [ ] Tools › STEP Import Support shows Ready with the version and folder.
-  - [ ] [Remove], then importing asks again.
+  - [x] Tools › STEP Import Support shows Ready with the version and folder.
+  - [x] [Remove], then importing asks again.
   - [ ] Pull the network cable mid-download: a clear error and [Retry];
         resume works.
-  - [ ] Delete one `TK*.dll` by hand: the state is Broken, naming the file;
+  - [x] Delete one `TK*.dll` by hand: the state is Broken, naming the file;
         [Repair] fixes it.
-  - [ ] "Use an existing installation…" with a wrong folder gives a clear
+  - [x] "Use an existing installation…" with a wrong folder gives a clear
         refusal.
   - [ ] Drag a `.step` onto the window with nothing installed: the same offer.
-  - [ ] `motionstudio-server` + Python `scene.import` without OCCT returns
+  - [x] `motionstudio-server` + Python `scene.import` without OCCT returns
         `step_unavailable`; with it, the import succeeds.
-- [ ] Robot API: Tools › Robot API on, the Python quick start runs from
+- [x] Robot API: Tools › Robot API on, the Python quick start runs from
       PowerShell; connecting is instant (no 2 s delay).
-- [ ] OPC UA: Tools › OPC UA Server on; Tools › OPC UA Client connects to
+- [x] OPC UA: Tools › OPC UA Server on; Tools › OPC UA Client connects to
       `opc.tcp://localhost:4840` instantly; watch, write, Play/Pause/Reset; close
       the app while connected: no crash.
-- [ ] Modbus on port 502 starts without admin rights.
-- [ ] Export video (with the ffmpeg component if done, else PNG frames).
+- [x] Modbus on port 502 starts without admin rights.
+- [x] Export video (with the ffmpeg component if done, else PNG frames).
 - [ ] Laptop on battery: the GPU used is the discrete one (Help › About shows
       `GL_RENDERER`); the app idles quietly (no busy loop when not simulating).
 - [ ] Uninstall: app gone, `.mstudio` association gone; the components folder
       kept or removed as chosen.
-- [ ] Linux: the owner builds the branch with `./run.sh`; tests pass; STEP
+- [x] Linux: the owner builds the branch with `./run.sh`; tests pass; STEP
       import still works with system OCCT.
 
 ---
@@ -1116,3 +1116,40 @@ with the installed build:
   motionstudio-api` and `py example.py` on Windows, `pip` and `python3
   example.py` elsewhere. The Kotlin quick start is only the Gradle dependency,
   so it has nothing to change.
+- §12 run on the laptop (dev build from `run.bat`, 2026-12-03), driven with
+  UI Automation and screenshots. Passed: all ten templates load and run at
+  1.00× (simulated time over 5 s of wall time), the physics ones with MuJoCo
+  (parts ride the belts and land in the bins); STEP with nothing installed:
+  File › Import STEP asks, installs the official zip (247 MB at ~31 MB/s),
+  then asks the up axis and imports without a restart (OpenArm right arm,
+  51 MB, 306 objects, ~40 s); Ready shows version and folder; a deleted
+  `TKXSBase.dll` gives Broken naming it, and Repair fixes it; Remove while
+  loaded is deferred to the next start, then importing asks again; a wrong
+  folder for "Use an existing installation" is refused naming `TKernel.dll`,
+  `D:\occt\7.9.3` is accepted; `motionstudio-server` answers
+  `step_unavailable` without OCCT and imports with it; joints built through
+  the motors' cylinder axes (API `object.features`) move the arm and refuse
+  an out-of-range target; rigid-body boxes land on a rigid-body table; save
+  to and reopen from `Prüfung Ωmega ü\OpenArm Zelle.mstudio`; Robot API
+  connects in 30–60 ms; OPC UA client connects in under a second, writes
+  Start, Play/Pause/Reset work, closing the app while connected exits with
+  code 0; Modbus listens on 502 without admin rights and answers a read; MP4
+  and GIF export (720p, valid H.264); the title bar follows the light theme.
+- Fixed on the way: SolidWorks names every instance `NAUO<n>`, so imports
+  showed those instead of the part names (now the part's name); the OPC UA
+  server polled every 5 ms with no client (3–7 % of a core while idle; now
+  50 ms without a client, 0.2 %); Check Files found a damaged install but
+  offered no Repair in the Ready state; a repair while OCCT is loaded left
+  `7.9.3.old` behind (now removed at the next start); the Robot API quick
+  start moved 50 mm up first, out of reach for the robotic arm template's
+  stretched-up home pose (now down first, then back up).
+- Collision is opt-in: a part without a rigid body (or belt) doesn't collide,
+  so a table needs a rigid body (as the templates' bins have) for parts to
+  rest on it.
+- Not checked here, for the owner: the installer (Start menu, icon, `.mstudio`
+  association, double-click in Explorer, uninstall), display scaling at
+  125–200 %, dragging a `.step` onto the window, a real network drop
+  mid-download (here a download killed halfway was installed afterwards with
+  its hash verified, but at this speed a resume can't be told from a fresh
+  download), and the discrete GPU (this laptop has only Intel UHD; the
+  Optimus/AMD exports are in `main.cpp`).
