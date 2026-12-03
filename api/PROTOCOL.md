@@ -61,6 +61,7 @@ Commands that need the simulation start it when it isn't running. These are the 
 | `simulation_active` | The scene can't change while the simulation is active: call `sim.reset` first |
 | `unsaved` | `scene.new` / `scene.open` in the app while its project has unsaved changes: save, or pass `"discard": true` |
 | `not_running` | The value exists only while the simulation runs |
+| `step_unavailable` | `scene.import` of a STEP file, but OpenCASCADE isn't installed (or is broken): install it in MotionStudio under Tools › STEP Import Support, or start `motionstudio-server --occt <dir>` |
 
 ## Motions
 

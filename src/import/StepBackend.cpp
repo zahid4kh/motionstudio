@@ -25,6 +25,7 @@ namespace {
 std::mutex s_mutex;
 bool       s_tried = false;
 Status     s_status;
+QString    s_first;   // setFirstDir (motionstudio-server --occt)
 #if defined(MS_STEP_PLUGIN)
 const MsStepPlugin* s_plugin = nullptr;
 #endif
@@ -169,12 +170,15 @@ QString missingDependency(const QString& start, const QStringList& dirs) {
 
 QStringList searchDirs(QString* origin) {
     QStringList dirs;
+    if (!s_first.isEmpty()) {   // given on the command line: that or nothing
+        *origin = s_first;
+        return binDirsFor(s_first);
+    }
     const QString chosen = QSettings("MotionStudio", "MotionStudio").value("occt/dir").toString();
     if (!chosen.isEmpty() && !(dirs = binDirsFor(chosen)).isEmpty()) { *origin = chosen; return dirs; }
     const QString bundled = QCoreApplication::applicationDirPath() + "/occt";
     if (!(dirs = binDirsFor(bundled)).isEmpty()) { *origin = bundled; return dirs; }
-    const QString component = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-                            + "/components/occt/" + QStringLiteral(MS_OCCT_VERSION);
+    const QString component = componentsRoot() + "/occt/" + QStringLiteral(MS_OCCT_VERSION);
     if (!(dirs = binDirsFor(component)).isEmpty()) { *origin = component; return dirs; }
 #ifdef MS_DEV_OCCT_BIN
     if (qEnvironmentVariable("MS_NO_DEV_OCCT") != "1") {
@@ -348,6 +352,16 @@ bool importFile(const QString& path, StepImporter::Part& rootOut, QString& error
 }
 
 #endif
+
+void setFirstDir(const QString& dir) {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_first = dir;
+}
+
+QString componentsRoot() {
+    // Not AppLocalDataLocation: motionstudio-server has another application name
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/MotionStudio/components";
+}
 
 bool available() {
     const State s = status().state;

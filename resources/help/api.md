@@ -266,6 +266,7 @@ A refused or failed command raises an error with a **code** and a message that s
 | `simulation_active` | `SimulationError` | `SimulationException` | `ms::SimulationError` | The scene can't change while the simulation is active: reset it first |
 | `unsaved` | `UnsavedChangesError` | `UnsavedChangesException` | `ms::UnsavedChanges` | The project open in the app has unsaved changes: save, or pass discard |
 | `bad_request` | `MotionStudioError` | `MotionStudioException` | `ms::Error` | A parameter is wrong: a robot without legs asked to walk, a step too long for its legs |
+| `step_unavailable` | `MotionStudioError` | `MotionStudioException` | `ms::Error` | A STEP import needs OpenCASCADE: install it under **Tools › STEP Import Support** |
 
 They all derive from one base class (`MotionStudioError`, `MotionStudioException`, `ms::Error`), which carries the `code`.
 

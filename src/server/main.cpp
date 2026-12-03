@@ -8,6 +8,7 @@
 #include <QTextStream>
 #include <cstdio>
 #include "io/ApiServer.h"
+#include "import/StepBackend.h"
 #include "io/OpcUaServer.h"
 #include "physics/SimulationEngine.h"
 #include "robot/Gait.h"
@@ -67,8 +68,11 @@ int main(int argc, char** argv) {
                                     QString::number(OpcUaServer::kDefaultPort));
     QCommandLineOption speedOpt("speed", "Simulation speed factor, 0.05 … 20 (default 1 = real time).", "factor", "1");
     QCommandLineOption presetsOpt("presets", "List the robot and humanoid presets.");
-    cli.addOptions({robotOpt, humanoidOpt, portOpt, anyOpt, opcuaOpt, opcuaPortOpt, speedOpt, presetsOpt});
+    QCommandLineOption occtOpt("occt", "Folder with OpenCASCADE for STEP import (default: as the app finds it, "
+                               "e.g. installed under Tools > STEP Import Support).", "dir");
+    cli.addOptions({robotOpt, humanoidOpt, portOpt, anyOpt, opcuaOpt, opcuaPortOpt, speedOpt, presetsOpt, occtOpt});
     cli.process(app);
+    if (cli.isSet(occtOpt)) StepBackend::setFirstDir(cli.value(occtOpt));
 
     if (cli.isSet(presetsOpt)) { print(presetList()); return 0; }
 
@@ -129,6 +133,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     print(QString("Serving %1 on port %2").arg(what).arg(server.port()));
+    {
+        const StepBackend::Status step = StepBackend::load();
+        print(step.state == StepBackend::State::Ready || step.state == StepBackend::State::BuiltIn
+                  ? QString("STEP import: OpenCASCADE %1%2").arg(step.occtVersion,
+                        step.occtDir.isEmpty() ? QString(" (built in)") : " from " + step.occtDir)
+                  : "STEP import unavailable: " + step.message);
+    }
     for (const auto& r : ApiServer::findRobots(scene)) {
         QStringList tools;
         for (int t : r.tools) tools << scene.getObject(t)->name;

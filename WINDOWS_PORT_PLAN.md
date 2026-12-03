@@ -478,7 +478,8 @@ with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
   1. QSettings `occt/dir` (chosen by the user: "Use an existing installation").
   2. `<exe dir>\occt\bin` (bundled by the full installer, §10).
   3. The per-user components folder
-     `QStandardPaths::writableLocation(AppLocalDataLocation)/components/occt/<version>/bin`
+     `QStandardPaths::writableLocation(GenericDataLocation)/MotionStudio/components/occt/<version>/bin`
+     (not `AppLocalDataLocation`, which differs for `motionstudio-server`)
      (`%LOCALAPPDATA%\MotionStudio\MotionStudio\components\occt\…`; check the
      exact folder Qt gives), where the in-app installer puts it.
   4. Dev builds only: the OCCT `bin` folder CMake found (`MS_DEV_OCCT_BIN`
@@ -717,7 +718,7 @@ Follow the theme rules: object names and properties, no `setStyleSheet`,
       `importStepFile(path)`. Replace the old "Install the libocct-*-dev
       packages and rebuild" box (`MainWindow.cpp:1069`). Keep the Linux wording
       for Linux builds without OCCT.
-- [ ] **Robot API**:
+- [x] **Robot API**:
   - `scene.import` with no OCCT fails with a new error code `step_unavailable`
     (message: "STEP import needs OpenCASCADE: install it in MotionStudio under
     Tools › STEP Import Support").
@@ -726,7 +727,7 @@ Follow the theme rules: object names and properties, no `setStyleSheet`,
   - `motionstudio-server` uses the same lookup (§7), so an install done in the
     app works for the server. Add `--occt <dir>` to point it elsewhere, and
     show the STEP state in `--help`/startup output.
-- [ ] **Help.** Update the help topics that mention STEP import (find them with
+- [x] **Help.** Update the help topics that mention STEP import (find them with
       `grep -ril step resources/help`), and add a short "STEP import support"
       section there. Help must describe the in-app installer, never a manual
       download.
@@ -1034,3 +1035,13 @@ with the installed build:
   installing again drops that. Checked in the app with `occt/downloadUrl` at a
   `file://` copy of the official zip: install ~2 s, 32 DLLs + 8 licence texts,
   import in the same run, Remove → removed at the next start.
+- Phase 7 API: `scene.import` without OCCT fails with `step_unavailable`
+  (tries `StepBackend::load()` first, so an install made meanwhile works). The
+  libraries map unknown codes to their base error class with the code, so
+  they needed no change. Components live in `StepBackend::componentsRoot()` =
+  GenericDataLocation/MotionStudio/components (the same folder the app's
+  AppLocalDataLocation gave, but also for `motionstudio-server`, whose
+  application name differs). The server prints the STEP state at start;
+  `--occt <dir>` looks only there (`StepBackend::setFirstDir`). Checked:
+  empty folder → `step_unavailable`, `D:\occt.9.3` and the app-installed
+  component → screw.step imports.

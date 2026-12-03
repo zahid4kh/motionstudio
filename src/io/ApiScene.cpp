@@ -568,7 +568,18 @@ QJsonValue ApiServer::sceneImport(const QJsonObject& p, Call& c) {
     };
 
     if (suffix == "step" || suffix == "stp") {
-        if (!StepImporter::available()) fail("bad_request", StepBackend::status().message);
+        if (!StepImporter::available()) {
+            const StepBackend::Status st = StepBackend::load();   // installed meanwhile: works at once
+            if (st.state != StepBackend::State::Ready && st.state != StepBackend::State::BuiltIn) {
+                QString why = st.message;
+                if (st.state == StepBackend::State::NotInstalled)
+                    why = QString("STEP import needs OpenCASCADE %1: install it in MotionStudio under "
+                                  "Tools › STEP Import Support.").arg(st.occtVersion);
+                else if (st.state == StepBackend::State::Broken)
+                    why += " Repair it in MotionStudio under Tools › STEP Import Support.";
+                fail("step_unavailable", why);
+            }
+        }
         const QString up = given(p, "upAxis") ? text(p, "upAxis").toLower() : QString("z");
         if (up != "z" && up != "y") fail("bad_request", "\"upAxis\" is \"z\" (most CAD) or \"y\"");
         // Reading a big file takes a while: on a worker, answered when done

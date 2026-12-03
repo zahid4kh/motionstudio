@@ -8,7 +8,7 @@
 // with OCCT's DLLs from the first of these folders that holds them:
 //   1. QSettings occt/dir (the user's own installation),
 //   2. <exe dir>/occt/bin (bundled by the full installer),
-//   3. <AppLocalDataLocation>/components/occt/<version>/bin (installed from
+//   3. <componentsRoot()>/occt/<version>/bin (installed from
 //      inside the app),
 //   4. dev builds: the OCCT that CMake found (skipped when MS_NO_DEV_OCCT=1).
 // So the app starts without OCCT, and an OCCT installed later works at once.
@@ -35,6 +35,12 @@ Status status();
 // OCCT). Never crashes on a bad installation: that becomes Broken.
 Status load();
 bool available();
+// Where components installed from inside the app live, shared by the app
+// and motionstudio-server: %LOCALAPPDATA%\MotionStudio\components
+QString componentsRoot();
+// Look only in `dir` (motionstudio-server --occt), before anything loads;
+// ignored where STEP import is built in
+void setFirstDir(const QString& dir);
 bool importFile(const QString& path, StepImporter::Part& rootOut, QString& errorOut,
                 const StepImporter::ProgressFn& progress);
 

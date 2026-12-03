@@ -55,7 +55,7 @@ public:
 
     void add(const Component& c);
     const Component* component(const QString& id) const;
-    // Base folder (default <AppLocalDataLocation>/components); tests set their own
+    // Base folder (default StepBackend::componentsRoot()); tests set their own
     void setRoot(const QString& root) { m_root = root; }
     QString root() const { return m_root; }
     QString versionDir(const QString& id) const;

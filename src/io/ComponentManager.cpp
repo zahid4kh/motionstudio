@@ -1,4 +1,5 @@
 #include "ComponentManager.h"
+#include "import/StepBackend.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -117,7 +118,7 @@ QString unzip(const QString& zipPath, const QString& dir,
 // ── ComponentManager ─────────────────────────────────────────────────────────
 
 ComponentManager::ComponentManager(QObject* parent) : QObject(parent) {
-    m_root = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/components";
+    m_root = StepBackend::componentsRoot();
     // Company proxies (and their PAC files) as Windows has them
     QNetworkProxyFactory::setUseSystemConfiguration(true);
     m_net = new QNetworkAccessManager(this);
