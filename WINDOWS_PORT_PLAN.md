@@ -965,9 +965,10 @@ with the installed build:
   passes paths to ffmpeg as QProcess arguments (no shell quoting).
 - Keyboard checked with SendKeys: Alt+F opens File, Alt+W opens View, Alt+V
   hides the selected part (status bar says so); nothing is taken by Windows.
-- Seen while testing, not Windows-specific: when the viewport is narrower
+- Seen while testing, not Windows-specific: when the viewport was narrower
   than ~700 px, its right-hand button group (IK, Section, Lighting, Floor)
-  covers Front/Top/Side.
+  covered Front/Top/Side. Fixed on Linux: the group shows icons only when its
+  labels don't fit, and moves to a second row when even that doesn't.
 - Fonts and theme at 125 %: Plus Jakarta Sans renders cleanly in both
   themes. Fixed widths laid out on Linux can be too narrow here (the
   "Dimensions" label was clipped, now measured from the font). Number fields
