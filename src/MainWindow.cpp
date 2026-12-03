@@ -12,6 +12,7 @@
 #include "io/RobotFormats.h"
 #include "serialization/ProjectSerializer.h"
 #include "import/StepImporter.h"
+#include "import/StepBackend.h"
 #include "ui/ImportProgressDialog.h"
 #include "ui/TemplateDialog.h"
 #include "ui/robot/RobotBuilderDialog.h"
@@ -1077,10 +1078,10 @@ int MainWindow::addImportedPart(const StepImporter::Part& part, int parentId) {
 }
 
 void MainWindow::importStepFile(const QString& path) {
-    if(!StepImporter::available()){
-        QMessageBox::warning(this, "STEP Import Unavailable",
-            "MotionStudio was built without OpenCASCADE.\n"
-            "Install the libocct-*-dev packages and rebuild to enable STEP import.");
+    // Tried again each time, so OpenCASCADE installed meanwhile works at once
+    const StepBackend::Status step = StepBackend::load();
+    if(step.state != StepBackend::State::Ready && step.state != StepBackend::State::BuiltIn){
+        QMessageBox::warning(this, "STEP Import Unavailable", step.message);
         return;
     }
     if(m_stepWatcher){

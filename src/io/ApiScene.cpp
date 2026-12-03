@@ -8,6 +8,7 @@
 #include "../automation/Expression.h"
 #include "../automation/Kinematics.h"
 #include "../import/StepImporter.h"
+#include "../import/StepBackend.h"
 #include "../physics/SimulationEngine.h"
 #include "../scene/SceneMerge.h"
 #include "../scene/SceneQuery.h"
@@ -567,7 +568,7 @@ QJsonValue ApiServer::sceneImport(const QJsonObject& p, Call& c) {
     };
 
     if (suffix == "step" || suffix == "stp") {
-        if (!StepImporter::available()) fail("bad_request", "this MotionStudio was built without STEP import (OpenCASCADE)");
+        if (!StepImporter::available()) fail("bad_request", StepBackend::status().message);
         const QString up = given(p, "upAxis") ? text(p, "upAxis").toLower() : QString("z");
         if (up != "z" && up != "y") fail("bad_request", "\"upAxis\" is \"z\" (most CAD) or \"y\"");
         // Reading a big file takes a while: on a worker, answered when done
