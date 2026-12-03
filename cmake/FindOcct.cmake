@@ -11,7 +11,7 @@
 #   1. Windows: $ENV{MS_OCCT_DIR}, else D:/occt/7.9.3, in either layout:
 #        - from get-occt.ps1 (README): inc/, lib/, bin/
 #        - an extracted official release zip (opencascade-7.9.3-vc14-64):
-#          inc/, win64/vc14/lib, win64/vc14/bin, ../3rdparty-vc14-64/*/bin
+#          inc/, win64/vc14/lib, win64/vc14/bin, ../3rdparty-vc14-64/*/bin[/win64]
 #   2. find_package(OpenCASCADE CONFIG) (vcpkg, self-built installs)
 #   3. find_path / find_library (Debian/Ubuntu libocct-*-dev packages)
 # On Linux 3 comes before 2, so the distribution's OCCT is found exactly as
@@ -37,7 +37,9 @@ if(WIN32)
         set(OCCT_INCLUDE "${_occt_dir}/inc")
         set(OCCT_LIBRARY_DIR "${_occt_dir}/win64/vc14/lib")
         set(OCCT_BIN_DIRS "${_occt_dir}/win64/vc14/bin")
-        file(GLOB _occt_3rd LIST_DIRECTORIES true "${_occt_dir}/../3rdparty-vc14-64/*/bin")
+        # OpenVR keeps its DLL one level deeper (bin/win64)
+        file(GLOB _occt_3rd LIST_DIRECTORIES true
+             "${_occt_dir}/../3rdparty-vc14-64/*/bin" "${_occt_dir}/../3rdparty-vc14-64/*/bin/win64")
         foreach(_d IN LISTS _occt_3rd)
             get_filename_component(_d "${_d}" ABSOLUTE)
             list(APPEND OCCT_BIN_DIRS "${_d}")
