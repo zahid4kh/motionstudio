@@ -2,7 +2,7 @@
 ;
 ;   cmake --install build --component MotionStudio --prefix windows\stage
 ;   windeployqt (see README › Windows packages), then
-;   iscc /DAppVersion=0.1.0 /DSourceDir=<stage> /DOutputDir=windows\dist windows\MotionStudio.iss
+;   iscc /DAppVersion=0.2.0 /DSourceDir=<stage> /DOutputDir=windows\dist windows\MotionStudio.iss
 ;
 ; Optional: /DOcctDir=<folder with bin\ holding the DLLs of cmake\occt-runtime.txt> /DOcctSizeMB=61
 ; adds the task "STEP import support", which installs OpenCASCADE into {app}\occt (offline
