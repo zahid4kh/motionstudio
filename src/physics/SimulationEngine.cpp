@@ -10,6 +10,8 @@
 SimulationEngine::SimulationEngine(SceneGraph* scene, QObject* parent)
     : QObject(parent), m_scene(scene), m_auto(new AutomationEngine(scene, this))
 {
+    // Precise: the default coarse timer lands on Windows' 15.6 ms system tick
+    m_timer.setTimerType(Qt::PreciseTimer);
     m_timer.setInterval(kTickMs);
     connect(&m_timer, &QTimer::timeout, this, &SimulationEngine::tick);
 }
@@ -66,6 +68,8 @@ void SimulationEngine::play() {
     seekLive();
     if (!activate()) return;
     m_running = true;
+    m_clock.start();
+    m_lastNs = 0;
     m_timer.start();
     emit stateChanged(true);
 }
@@ -125,14 +129,18 @@ void SimulationEngine::setSpeedFactor(double f) {
 
 void SimulationEngine::tick() {
     // Scans always advance by the fixed kDt so results don't depend on the
-    // playback speed; the speed factor only changes how many run per frame.
-    m_accum += m_speed;
+    // playback speed; wall time × speed decides how many run per tick, so 1×
+    // is real time however late the timer fires.
+    const qint64 now = m_clock.nsecsElapsed();
+    m_accum += double(now - m_lastNs) * 1e-9 * m_speed / kDt;
+    m_lastNs = now;
     int n = 0;
     while (m_accum >= 1.0 - 1e-9 && n < 64) {
         m_accum -= 1.0;
         runScan();
         ++n;
     }
+    if (n == 64) m_accum = std::min(m_accum, 1.0);   // too slow to keep up: don't pile up a backlog
     if (n > 0) {
         emit timeUpdated(m_elapsed);
         emit stepped();

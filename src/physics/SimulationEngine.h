@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <unordered_map>
 #include <QStringList>
@@ -119,6 +120,8 @@ private:
     double                             m_elapsed = 0.0;
     double                             m_speed   = 1.0;
     double                             m_accum   = 0.0;
+    QElapsedTimer                      m_clock;      // wall time while playing
+    qint64                             m_lastNs  = 0;
     Recording                          m_rec;
     InterferenceChecker                m_interference;
     bool                               m_checkInterference = false;

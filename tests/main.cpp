@@ -40,6 +40,7 @@
 #include <QDir>
 #include <QFile>
 #include <QElapsedTimer>
+#include <QThread>
 #include <QTcpSocket>
 #include <cstring>
 #include <atomic>
@@ -1479,6 +1480,34 @@ TEST(stlWriteAndRead) {
     obj.close();
     auto quad = robotio::loadMesh(dir.filePath("q.obj"));
     CHECK(quad && quad->interleaved.size() == 2 * 18);
+}
+
+// ── Real-time pacing ────────────────────────────────────────────────────────
+
+TEST(simulationKeepsRealTime) {
+    // Play runs scans by wall time, so 1× is real time even when the timer
+    // fires late (Windows' coarse timers, a slow paint: here a busy loop that
+    // only looks at events every 25 ms); 2× runs twice as many scans
+    SceneGraph g;
+    g.addObject("Box", PrimitiveType::Cube);
+    SimulationEngine sim(&g);
+    for (double speed : {1.0, 2.0}) {
+        sim.reset();
+        sim.setSpeedFactor(speed);
+        sim.play();
+        CHECK(sim.isRunning());
+        QElapsedTimer wall;
+        wall.start();
+        while (wall.elapsed() < 2000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+            QThread::msleep(25);
+        }
+        sim.pause();
+        const double expected = wall.nsecsElapsed() * 1e-9 * speed;
+        if (std::fabs(sim.elapsedTime() - expected) > 0.03 * expected)
+            std::printf("  %.0fx: %.3f s simulated in %.3f s\n", speed, sim.elapsedTime(), expected / speed);
+        CHECK_NEAR(sim.elapsedTime(), expected, 0.03 * expected);
+    }
 }
 
 // ── Templates ───────────────────────────────────────────────────────────────

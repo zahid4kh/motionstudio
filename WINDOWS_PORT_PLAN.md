@@ -365,7 +365,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
 - [x] **Discrete GPU** on hybrid laptops. In `src/main.cpp` under `Q_OS_WIN`:
       `extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
       __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }`.
-- [ ] **Simulation pacing.** Make `SimulationEngine::m_timer` a
+- [x] **Simulation pacing.** Make `SimulationEngine::m_timer` a
       `Qt::PreciseTimer`. Better still, pace by a `QElapsedTimer`: run as many
       fixed `kDt` scans as wall time × speed asks for, capped as today
       (`n < 64`), so 1× is real time whatever the tick jitter. Results must stay

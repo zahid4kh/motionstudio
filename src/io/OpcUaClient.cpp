@@ -153,6 +153,7 @@ public:
         m_subId = sub.responseHeader.serviceResult == UA_STATUSCODE_GOOD ? sub.subscriptionId : 0;
         if (!m_timer) {
             m_timer = new QTimer(this);
+            m_timer->setTimerType(Qt::PreciseTimer);   // coarse lands on 15.6 ms on Windows
             connect(m_timer, &QTimer::timeout, this, [this] { iterate(); });
         }
         m_timer->start(10);
