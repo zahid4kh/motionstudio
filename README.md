@@ -91,6 +91,25 @@ with motionstudio.connect() as studio:      # localhost:5800
 
 The wire protocol (one JSON object per line) is in [api/PROTOCOL.md](api/PROTOCOL.md), so any language with sockets can talk to it. [api/python/examples/sorting_station.py](api/python/examples/sorting_station.py) rebuilds a whole sorting station from a STEP file through the API.
 
+## AI agents (MCP)
+
+AI agents work in MotionStudio through the [Model Context Protocol](https://modelcontextprotocol.io): Claude Code, Claude Desktop, Cursor, VS Code, Codex, Antigravity and any other MCP client. About 150 tools cover the whole app:
+
+- build scenes from CAD;
+- add joints, physics, sensors and sequences;
+- run and debug the simulation;
+- move robots and walk humanoids;
+- connect PLCs;
+- take screenshots of the 3D view.
+
+**Tools › AI Agents (MCP)** writes the setup for your agent and shows what agents do. For example, in Claude Code:
+
+```bash
+claude mcp add motionstudio -- /path/to/motionstudio-mcp      # the program next to MotionStudio
+```
+
+The agent starts `motionstudio-mcp`, which drives the open app through the Robot API, or opens the app or a headless engine itself. The app can also serve MCP over HTTP at `http://127.0.0.1:5801/mcp`. See [mcp/README.md](mcp/README.md) for every client and [mcp/TOOLS.md](mcp/TOOLS.md) for the tools.
+
 ## Building
 
 Requirements:
@@ -225,6 +244,7 @@ The in-app guide (**Help**, F1) covers every panel and operation; [USAGE.md](USA
 - `HierarchyPanel`, `PropertiesPanel` and `AutomationPanel` (the Qt UI)
 - an `UndoManager` (whole-scene snapshot undo/redo)
 - an `ApiServer` (the Robot API), a `ModbusServer` and an `OpcUaServer`
+- an MCP endpoint for AI agents (`mcp/`), which drives the same Robot API
 
 Everything without widgets or OpenGL builds as the static library `MotionStudioCore`, shared by the app, `motionstudio-server` and the tests. Projects round-trip to `.mstudio` JSON files via `ProjectSerializer`.
 

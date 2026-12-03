@@ -251,6 +251,19 @@ The C++ and Kotlin libraries have the same calls: `studio.scene()` / `studio.sce
 
 `api/python/examples/sorting_station.py` builds a whole sorting station twin from its STEP file this way: a SCARA robot, conveyors, a turning and lifting sorter, bins, sensors and the logic.
 
+## More in the protocol
+
+The protocol has more than the libraries' helpers cover so far. `api/PROTOCOL.md` documents these methods:
+
+- reading the automation and the run: `automation.list`, `sequence.status`, `runtime.status`, `sensor.read`, the timeline and collisions;
+- changing definitions in place, assembly mates, ray casts and measuring;
+- exporting URDF and MJCF, opening templates and inserting components;
+- the Robot and Humanoid Builders, robot analysis and motion clips;
+- Modbus, the OPC UA server and an OPC UA client;
+- with the app window: screenshots, the camera, the section view, undo and video export.
+
+Send them as plain requests, the same way the libraries send theirs. AI agents use all of them through [MCP](help:agents).
+
 ## When something goes wrong
 
 A refused or failed command raises an error with a **code** and a message that says what was wrong:
