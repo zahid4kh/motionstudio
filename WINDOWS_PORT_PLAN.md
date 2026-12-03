@@ -254,7 +254,7 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
       (Qt usually adds the last two), and `/MP` is unnecessary with Ninja.
       Definitions: `_USE_MATH_DEFINES`, `NOMINMAX`, `WIN32_LEAN_AND_MEAN`,
       `_CRT_SECURE_NO_WARNINGS`.
-- [ ] **MuJoCo on Windows**:
+- [x] **MuJoCo on Windows**:
   - Default `MUJOCO_ROOT` to `$ENV{USERPROFILE}/mujoco-3.10.0` when `WIN32`
     (keep `$ENV{HOME}` on Linux; honour the `MUJOCO_ROOT` env var on both, as
     CLAUDE.md promises).
@@ -888,6 +888,9 @@ with the installed build:
   binary-compatible with v143, so Qt's `msvc2022_64` kit works with it.
 - MuJoCo lives at `D:\mujoco-3.10.0` (owner's choice), not under
   `%USERPROFILE%`.
+  CMake looks at the `MUJOCO_ROOT` cache variable or env var, then
+  `%USERPROFILE%/mujoco-3.10.0`, then `D:/mujoco-3.10.0`. A stale cached
+  `MUJOCO_ROOT` wins: `cmake -U MUJOCO_ROOT` (or delete `build/`) after moving it.
 - Git: `user.*`, `core.autocrlf input` and `core.longpaths true` are set
   **repo-local** only (owner's choice). JDK on the laptop is 25.
 - open62541 v1.4.16 with `UA_MULTITHREADING 0` never includes `<windows.h>`

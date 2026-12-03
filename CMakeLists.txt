@@ -18,6 +18,15 @@ function(motionstudio_target_options target)
     endif()
 endfunction()
 
+# Windows has no rpath: copy the MuJoCo DLL next to each program
+function(motionstudio_runtime_dlls target)
+    if(WIN32 AND TARGET mujoco)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:mujoco> $<TARGET_FILE_DIR:${target}>
+            VERBATIM)
+    endif()
+endfunction()
+
 # nlohmann/json via FetchContent
 include(FetchContent)
 FetchContent_Declare(
@@ -29,16 +38,36 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(nlohmann_json)
 
 # MuJoCo — point to the extracted pre-built archive
-# Default: ~/mujoco-3.10.0  Override with -DMUJOCO_ROOT=<path>
-set(MUJOCO_ROOT "$ENV{HOME}/mujoco-3.10.0" CACHE PATH "Path to extracted MuJoCo directory")
+# Default: ~/mujoco-3.10.0 (Windows: %USERPROFILE%\mujoco-3.10.0, else
+# D:\mujoco-3.10.0). Override with -DMUJOCO_ROOT=<path> or the MUJOCO_ROOT
+# environment variable.
+if(DEFINED ENV{MUJOCO_ROOT})
+    set(_mujoco_default "$ENV{MUJOCO_ROOT}")
+elseif(WIN32)
+    file(TO_CMAKE_PATH "$ENV{USERPROFILE}/mujoco-3.10.0" _mujoco_default)
+    if(NOT EXISTS "${_mujoco_default}/include/mujoco/mujoco.h" AND EXISTS "D:/mujoco-3.10.0/include/mujoco/mujoco.h")
+        set(_mujoco_default "D:/mujoco-3.10.0")
+    endif()
+else()
+    set(_mujoco_default "$ENV{HOME}/mujoco-3.10.0")
+endif()
+set(MUJOCO_ROOT "${_mujoco_default}" CACHE PATH "Path to extracted MuJoCo directory")
 
 if(EXISTS "${MUJOCO_ROOT}/include/mujoco/mujoco.h")
     message(STATUS "MuJoCo found at ${MUJOCO_ROOT}")
     add_library(mujoco SHARED IMPORTED)
-    set_target_properties(mujoco PROPERTIES
-        IMPORTED_LOCATION "${MUJOCO_ROOT}/lib/libmujoco.so.3.10.0"
-        INTERFACE_INCLUDE_DIRECTORIES "${MUJOCO_ROOT}/include"
-    )
+    if(WIN32)
+        set_target_properties(mujoco PROPERTIES
+            IMPORTED_LOCATION "${MUJOCO_ROOT}/bin/mujoco.dll"
+            IMPORTED_IMPLIB "${MUJOCO_ROOT}/lib/mujoco.lib"
+            INTERFACE_INCLUDE_DIRECTORIES "${MUJOCO_ROOT}/include"
+        )
+    else()
+        set_target_properties(mujoco PROPERTIES
+            IMPORTED_LOCATION "${MUJOCO_ROOT}/lib/libmujoco.so.3.10.0"
+            INTERFACE_INCLUDE_DIRECTORIES "${MUJOCO_ROOT}/include"
+        )
+    endif()
     set(MUJOCO_FOUND TRUE)
 else()
     message(WARNING "MuJoCo not found at ${MUJOCO_ROOT}. Simulation will use stub backend.")
@@ -198,6 +227,7 @@ set(SOURCES
 
 add_executable(MotionStudio ${SOURCES})
 motionstudio_target_options(MotionStudio)
+motionstudio_runtime_dlls(MotionStudio)
 
 target_link_libraries(MotionStudio
     PRIVATE
@@ -216,6 +246,7 @@ target_link_libraries(MotionStudio
 add_executable(motionstudio-server src/server/main.cpp)
 target_link_libraries(motionstudio-server PRIVATE MotionStudioCore)
 motionstudio_target_options(motionstudio-server)
+motionstudio_runtime_dlls(motionstudio-server)
 target_compile_definitions(motionstudio-server PRIVATE MS_VERSION="${PROJECT_VERSION}")
 
 # Headless regression tests for the core: cmake -DMOTIONSTUDIO_TESTS=ON,
@@ -225,6 +256,7 @@ if(MOTIONSTUDIO_TESTS)
     add_executable(MotionStudioTests tests/main.cpp)
     target_link_libraries(MotionStudioTests PRIVATE MotionStudioCore)
     motionstudio_target_options(MotionStudioTests)
+    motionstudio_runtime_dlls(MotionStudioTests)
     target_compile_definitions(MotionStudioTests PRIVATE MS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     if(MOTIONSTUDIO_OPCUA)
         # The OPC UA test talks to the server with open62541's own client
