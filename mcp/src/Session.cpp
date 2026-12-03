@@ -214,6 +214,14 @@ void Session::startHeadless(std::shared_ptr<ToolCall> call) {
     m_headless = proc;
     m_headlessLog.clear();
     proc->setProcessChannelMode(QProcess::MergedChannels);
+#ifdef Q_OS_LINUX
+    // Packages keep libmujoco next to the programs (the launch scripts add it too)
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    const QString dir = QFileInfo(server).absolutePath();
+    const QString path = env.value("LD_LIBRARY_PATH");
+    env.insert("LD_LIBRARY_PATH", path.isEmpty() ? dir : dir + ":" + path);
+    proc->setProcessEnvironment(env);
+#endif
     auto answered = std::make_shared<bool>(false);
     connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc, call, port, answered] {
         m_headlessLog += QString::fromUtf8(proc->readAllStandardOutput());
