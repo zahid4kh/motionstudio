@@ -315,6 +315,10 @@ private:
     Qt::MouseButton  m_dragBtn = Qt::NoButton;
     int              m_vpW = 1, m_vpH = 1;
     bool             m_exporting = false;   // renderImage: no selection / hover tint
+    // Logical pixels (m_vpW, mouse, overlays) to the framebuffer's device
+    // pixels for glViewport/glScissor: × devicePixelRatio on screen (125 %,
+    // 150 % … display scaling), 1 for renderImage's FBO, which is in pixels
+    int              glPx(int logical) const;
 
     // Translate gizmo
     int       m_gizmoHoveredAxis  = -1;   // 0=X, 1=Y, 2=Z

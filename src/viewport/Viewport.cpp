@@ -445,9 +445,13 @@ void Viewport::initializeGL() {
     buildWireResources();
 }
 
+int Viewport::glPx(int logical) const {
+    return m_exporting ? logical : qRound(logical * devicePixelRatioF());
+}
+
 void Viewport::resizeGL(int w, int h) {
     m_vpW = w; m_vpH = h;
-    glViewport(0, 0, w, h);
+    glViewport(0, 0, glPx(w), glPx(h));
     repositionOverlays();
 }
 
@@ -555,7 +559,7 @@ void Viewport::paintGL() {
     glDisable(GL_SCISSOR_TEST);
     const QColor bg = Theme::colors().viewport;
     glClearColor(bg.redF(), bg.greenF(), bg.blueF(), 1.0f);
-    glViewport(0, 0, m_vpW, m_vpH);
+    glViewport(0, 0, glPx(m_vpW), glPx(m_vpH));
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     drawGrid();
@@ -564,7 +568,7 @@ void Viewport::paintGL() {
     drawTranslateGizmo();
     drawAxisGizmo();
 
-    glViewport(0, 0, m_vpW, m_vpH);
+    glViewport(0, 0, glPx(m_vpW), glPx(m_vpH));
     glDisable(GL_SCISSOR_TEST);
     // QPainter doesn't reset this: left on, the 2D overlays below would be
     // depth-tested against the scene and partly vanish
@@ -1625,8 +1629,8 @@ void Viewport::drawAxisGizmo(){
     int sz=kGizmoSize, mg=kGizmoMargin;
 
     glEnable(GL_SCISSOR_TEST);
-    glScissor(mg, mg, sz, sz);
-    glViewport(mg, mg, sz, sz);
+    glScissor(glPx(mg), glPx(mg), glPx(sz), glPx(sz));
+    glViewport(glPx(mg), glPx(mg), glPx(sz), glPx(sz));
     glClear(GL_DEPTH_BUFFER_BIT);
 
     m_gizmoView = m_camera.viewMatrix();
