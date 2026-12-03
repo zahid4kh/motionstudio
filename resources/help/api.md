@@ -4,7 +4,7 @@ Control robots and stations from your own programs, in **Python**, **C++** or **
 
 ## Switching it on
 
-**Tools › Robot API…** runs the server that programs connect to. It is on by default, on port **5800**, for programs on this computer only. The window lists the robots in the scene with their joints and tools, and shows a quick start for this scene in each language (**Copy Code**). While programs are connected, the status bar shows **API :5800 · 1 program**.
+**Tools › Robot API…** runs the server that programs connect to. It is on by default, on port **5800**, for programs on this computer only; **All network interfaces** lets programs on other machines connect. On Windows, the first time a server listens on the network, Windows Firewall asks whether to allow MotionStudio: allow it (private networks are enough), or the other machine can't connect. The window lists the robots in the scene with their joints and tools, and shows a quick start for this scene in each language (**Copy Code**). While programs are connected, the status bar shows **API :5800 · 1 program**.
 
 ## Getting the libraries
 

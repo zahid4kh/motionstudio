@@ -383,7 +383,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       app instances, and with `motionstudio-server` plus the app. If
       `QTcpServer` or open62541 shares the port, set `SO_EXCLUSIVEADDRUSE`
       (via `QAbstractSocket::DontShareAddress` for Qt).
-- [ ] **Windows Firewall.** Binding to "All network interfaces" makes Windows
+- [x] **Windows Firewall.** Binding to "All network interfaces" makes Windows
       ask the first time. Say so in the server dialogs' hint text (Robot API,
       Modbus, OPC UA) when `Q_OS_WIN`, and in help `io.md`/`opcua.md`/`api.md`.
       Fix the "port 502 needs admin on Linux" line: Windows doesn't need it.

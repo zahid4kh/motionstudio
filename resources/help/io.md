@@ -8,7 +8,7 @@ If your controller or HMI speaks OPC UA, the [OPC UA server](help:opcua) needs n
 
 1. Open **Tools › External I/O (Modbus TCP)…** (or **External I/O…** on the Signals tab).
 2. Give each signal the PLC should see an **address**. **Assign Free Addresses** numbers all the signals for you, or you can type addresses in the table, or in the Signals tab's *Modbus* column.
-3. Tick **Run the server**. Port 5020 works without administrator rights; the standard port 502 needs them on Linux. Choose **All network interfaces** if the PLC is on another machine.
+3. Tick **Run the server**. Port 5020 works without administrator rights; the standard port 502 needs them on Linux (not on Windows). Choose **All network interfaces** if the PLC is on another machine. On Windows, the first time a server listens on the network, Windows Firewall asks whether to allow MotionStudio: allow it (private networks are enough), or the other machine can't connect.
 4. Press **Play**, then start the PLC program.
 
 The status bar shows `Modbus :5020 · 1 client` while the server runs. It starts again with the app until you untick it.

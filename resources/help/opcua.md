@@ -7,7 +7,7 @@ Compared with [Modbus](help:io), there is nothing to set up per signal: every va
 ## Set it up
 
 1. Open **Tools › OPC UA Server…**.
-2. Tick **Run the server**. The standard port is 4840. Choose **All network interfaces** if the client runs on another machine.
+2. Tick **Run the server**. The standard port is 4840. Choose **All network interfaces** if the client runs on another machine. On Windows, the first time a server listens on the network, Windows Firewall asks whether to allow MotionStudio: allow it (private networks are enough), or the other machine can't connect.
 3. Connect the client to the endpoint the dialog shows, for example `opc.tcp://localhost:4840`. Use security **None** and **anonymous** login.
 4. Press **Play** in MotionStudio, or call the **Simulation › Play** method from the client.
 

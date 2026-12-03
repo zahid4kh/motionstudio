@@ -1,4 +1,5 @@
 #include "ModbusDialog.h"
+#include "FirewallHint.h"
 #include "Theme.h"
 #include "io/ModbusServer.h"
 #include "scene/SceneGraph.h"
@@ -53,7 +54,7 @@ ModbusDialog::ModbusDialog(SceneGraph* scene, ModbusServer* server, QWidget* par
     m_port = new QSpinBox;
     m_port->setRange(1, 65535);
     m_port->setValue(m_server->isListening() ? m_server->port() : s.value("modbus/port", 5020).toInt());
-    m_port->setToolTip("Modbus TCP uses port 502, which needs administrator rights on Linux; 5020 does not");
+    m_port->setToolTip("Modbus TCP uses port 502. On Linux it needs administrator rights, 5020 does not; on Windows both work");
     m_bind = new QComboBox;
     m_bind->addItem("This computer only", false);
     m_bind->addItem("All network interfaces", true);
@@ -66,6 +67,7 @@ ModbusDialog::ModbusDialog(SceneGraph* scene, ModbusServer* server, QWidget* par
     row->addWidget(m_bind);
     row->addStretch();
     vb->addLayout(row);
+    vb->addWidget(makeFirewallHint(m_bind));
     m_status = new QLabel;
     m_status->setWordWrap(true);
     vb->addWidget(m_status);

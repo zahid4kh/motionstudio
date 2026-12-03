@@ -1,5 +1,6 @@
 #include "ApiServerDialog.h"
 #include "HelpDialog.h"
+#include "FirewallHint.h"
 #include "Theme.h"
 #include "io/ApiServer.h"
 #include "robot/Gait.h"
@@ -173,6 +174,7 @@ ApiServerDialog::ApiServerDialog(SceneGraph* scene, ApiServer* server, QWidget* 
     row->addWidget(m_bind);
     row->addStretch();
     vb->addLayout(row);
+    vb->addWidget(makeFirewallHint(m_bind));
     m_status = new QLabel;
     m_status->setWordWrap(true);
     vb->addWidget(m_status);
