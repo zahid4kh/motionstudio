@@ -412,7 +412,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
 - [x] **Keyboard.** The app uses a custom menu widget (`m_menuBar`). Check that
       Alt and Alt+letter open menus on Windows, and that Alt+V (Hide/Show) and
       Alt+W (View menu) don't fight Windows' own shortcuts.
-- [ ] **Fonts and theme.** The bundled Plus Jakarta Sans should render the same
+- [x] **Fonts and theme.** The bundled Plus Jakarta Sans should render the same
       (check hinting at 125%). Check the light theme too.
 
 ---
@@ -967,3 +967,8 @@ with the installed build:
 - Seen while testing, not Windows-specific: when the viewport is narrower
   than ~700 px, its right-hand button group (IK, Section, Lighting, Floor)
   covers Front/Top/Side.
+- Fonts and theme at 125 %: Plus Jakarta Sans renders cleanly in both
+  themes. Fixed widths laid out on Linux can be too narrow here (the
+  "Dimensions" label was clipped, now measured from the font). Number fields
+  follow the system locale (`1,950 m` on a German Windows) while expressions
+  use `.`: Qt's default, the same on a German Linux desktop.
