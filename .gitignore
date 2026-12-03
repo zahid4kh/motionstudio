@@ -18,7 +18,7 @@ sorting-station-1.snapshot.24
 dist/
 .build-venv/
 
-# Windows build outputs (see WINDOWS_PORT_PLAN.md)
+# Windows build outputs
 build-release/
 windows/dist/
 windows/stage/
