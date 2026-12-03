@@ -230,11 +230,14 @@ void MainWindow::registerApiMethods() {
             }
             if (dock && given(p, "visible")) {
                 dock->setVisible(flag(p, "visible", true));
-                if (dock->isVisible()) dock->raise();
+                if (!dock->isHidden()) dock->raise();
             }
         }
-        QJsonObject o;
-        for (const auto& [name, d] : docks) o[name] = d && d->isVisible();
+        QJsonObject o;   // again: opening a panel makes its dock
+        for (const auto& [name, d] : std::vector<std::pair<QString, QDockWidget*>>{
+                 {"hierarchy", m_hierarchyDock}, {"properties", m_propertiesDock}, {"automation", m_automationDock},
+                 {"opcuaClient", m_opcuaClientDock}, {"agents", m_agentsDock}})
+            o[name] = d && !d->isHidden();   // isVisible lags behind show()
         return o;
     });
 

@@ -28,6 +28,7 @@
 #include <QTime>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <cmath>
 
 namespace {
 QSettings settings() { return QSettings("MotionStudio", "MotionStudio"); }
@@ -105,7 +106,7 @@ McpPanel::McpPanel(mcp::AppHost* host, ApiServer* api, QWidget* parent) : QWidge
     m_snippet->setObjectName("code");
     m_snippet->setReadOnly(true);
     m_snippet->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-    m_snippet->setMaximumHeight(150);
+    m_snippet->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     m_snippet->setAccessibleName("Setup");
     vb->addWidget(m_snippet);
     auto* copyRow = new QHBoxLayout;
@@ -173,9 +174,12 @@ McpPanel::McpPanel(mcp::AppHost* host, ApiServer* api, QWidget* parent) : QWidge
     sl->addWidget(heading("TOOLS AGENTS GET"));
     m_toolsets = new QListWidget;
     m_toolsets->setAccessibleName("Toolsets");
+    m_toolsets->setWordWrap(true);
+    m_toolsets->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     const QStringList saved = s.value("mcp/toolsets").toStringList();
     for (const auto& [name, about] : mcp::toolsets()) {
         auto* it = new QListWidgetItem(QString("%1 — %2").arg(name, about));
+        it->setToolTip(about);
         it->setData(Qt::UserRole, name);
         it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
         const bool on = name == "session" || saved.isEmpty() || saved.contains(name);
@@ -220,7 +224,7 @@ McpPanel::McpPanel(mcp::AppHost* host, ApiServer* api, QWidget* parent) : QWidge
     m_log->setAccessibleName("Activity");
     ll->addWidget(m_log, 1);
     split->addWidget(logBox);
-    split->setSizes({140, 220});
+    split->setSizes({260, 160});
     vb->addWidget(split, 1);
     connect(clear, &QPushButton::clicked, m_log, &QTreeWidget::clear);
     connect(m_api, &ApiServer::requestHandled, this, &McpPanel::logRequest);
@@ -374,6 +378,12 @@ void McpPanel::updateSnippet() {
     m_where->setText(where);
     m_snippet->setPlainText(code);
     m_snippet->setVisible(!code.isEmpty());
+    // As tall as the setup (a command is a line or two, a settings file more), at most 12 lines
+    const QFontMetrics fm(m_snippet->font());
+    const int width = std::max(80, m_snippet->viewport()->width() - 8);
+    int lines = 0;
+    for (const QString& l : code.split('\n')) lines += std::max(1, int(std::ceil(double(fm.horizontalAdvance(l)) / width)));
+    m_snippet->setFixedHeight(fm.lineSpacing() * std::clamp(lines + 1, 2, 12) + 12);
 }
 
 void McpPanel::logRequest(const QString& client, const QString& method, const QString& outcome) {
@@ -384,4 +394,9 @@ void McpPanel::logRequest(const QString& client, const QString& method, const QS
     m_log->addTopLevelItem(it);
     while (m_log->topLevelItemCount() > 500) delete m_log->takeTopLevelItem(0);
     m_log->scrollToBottom();
+}
+
+void McpPanel::resizeEvent(QResizeEvent* e) {
+    QWidget::resizeEvent(e);
+    updateSnippet();   // the setup box's height follows the wrapping
 }

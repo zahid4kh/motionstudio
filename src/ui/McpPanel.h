@@ -31,6 +31,9 @@ public:
 signals:
     void statusChanged();
 
+protected:
+    void resizeEvent(QResizeEvent* e) override;
+
 private:
     void applyServer();
     void updateStatus();
