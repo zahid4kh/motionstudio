@@ -32,7 +32,7 @@ struct Utf8Console {
 #endif
 
 void print(const QString& s) {
-    std::fputs(qPrintable(s + '\n'), stdout);
+    std::fputs((s + '\n').toUtf8().constData(), stdout);   // UTF-8 to pipes too, not the ANSI code page
     std::fflush(stdout);
 }
 
