@@ -799,7 +799,10 @@ void MainWindow::buildPanelToggles() {
         if (*p.key) {
             const QString key = QString("ui/panels/") + p.key;
             if (!QSettings("MotionStudio", "MotionStudio").value(key, true).toBool()) dock->hide();
-            connect(dock->toggleViewAction(), &QAction::toggled, this, [key](bool open) {
+            connect(dock->toggleViewAction(), &QAction::toggled, this, [this, key](bool open) {
+                // Closing the window hides the docks too (seen with Qt 6.11 on
+                // Windows): that is no choice to remember
+                if (!isVisible()) return;
                 QSettings("MotionStudio", "MotionStudio").setValue(key, open);
             });
         }
