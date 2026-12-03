@@ -399,11 +399,11 @@ Each item is its own commit. Where the owner must look, give them a click list.
       sets.
 - [x] **Server console.** In `motionstudio-server`'s `main` under `Q_OS_WIN`,
       `SetConsoleOutputCP(CP_UTF8)`, so `›`/`×` print correctly.
-- [ ] **Paths.** Test projects and STEP files in folders with spaces and
+- [x] **Paths.** Test projects and STEP files in folders with spaces and
       non-ASCII names (`C:\Users\Zähid\OneDrive\Dokumente\…`): open/save, Insert
       Component, Import STEP, CSV takes, video export. Projects saved on Linux
       must open on Windows and the other way round.
-- [ ] **Window and app identity.**
+- [x] **Window and app identity.**
   - `SetCurrentProcessExplicitAppUserModelID(L"MotionStudio.MotionStudio")`
     so pinned taskbar icons group correctly.
   - The `setDesktopFileName` call is harmless.
@@ -955,3 +955,10 @@ with the installed build:
   a current Mesa llvmpipe build (e.g. mesa-dist-win, MIT, OpenGL 4.5) as
   `opengl32sw.dll` plus the `viewport/softwareGL` → `Qt::AA_UseSoftwareOpenGL`
   switch: the owner decides (download size, licence) before Phase 8.
+- Paths: test `filesInFoldersWithSpacesAndUmlauts` saves and loads a
+  project, a CSV take (also one with CRLF line ends) and a STEP file (OCCT
+  takes UTF-8 paths) in `Zähid Öl Dokumente ß`. The app opens
+  `…\Zähid Ordner\Zelle Müller.mstudio` given as a quoted argv[1], as
+  Explorer passes it; title and status bar show the name right. Double-click
+  from Explorer needs the file association (Phase 8 installer). Video export
+  passes paths to ffmpeg as QProcess arguments (no shell quoting).

@@ -5224,6 +5224,43 @@ TEST(apiServerBuildsAutomation) {
     CHECK(g.allObjects().empty());
 }
 
+// Projects, takes and STEP files in a folder with spaces and non-ASCII
+// letters (Windows user folders such as C:\Users\Zähid\OneDrive\Dokumente)
+TEST(filesInFoldersWithSpacesAndUmlauts) {
+    QTemporaryDir tmp;
+    const QString dir = tmp.filePath(QString::fromUtf8("Zähid Öl Dokumente ß"));
+    CHECK(QDir().mkpath(dir));
+
+    SceneGraph g;
+    g.addObject("Block", PrimitiveType::Cube);
+    const QString project = dir + QString::fromUtf8("/Zelle Müller.mstudio");
+    CHECK(ProjectSerializer::save(g, project));
+    SceneGraph back;
+    CHECK(ProjectSerializer::load(back, project));
+    CHECK(back.allObjects().size() == 1);
+
+    take::Take t;
+    t.columns = QStringList{"t", "J1"};
+    t.rows = {{0.0, 1.0}, {0.5, 2.0}};
+    const QString csv = dir + QString::fromUtf8("/Bewegung ä.csv");
+    QString err;
+    CHECK(t.save(csv, &err));
+    take::Take tb;
+    CHECK(take::Take::load(csv, &tb, &err));
+    CHECK(tb.rows == t.rows);
+    // A take saved with Windows line endings (Excel, Notepad) reads the same
+    CHECK(take::Take::fromCsv("# robot: Arm\r\nt,J1\r\n0,1\r\n0.5,2\r\n", &tb, &err));
+    CHECK(tb.rows == t.rows && tb.columns == t.columns);
+
+#ifdef OCCT_ENABLED
+    const QString step = writeTestStep(dir);   // OCCT writes and reads UTF-8 paths
+    CHECK(QFileInfo::exists(step));
+    StepImporter::Part root;
+    CHECK(StepImporter::importFile(step, root, err));
+    CHECK(root.children.size() == 3);
+#endif
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     const QString filter = argc > 1 ? QString(argv[1]) : QString();
