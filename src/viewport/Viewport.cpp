@@ -1,4 +1,5 @@
 #include "Viewport.h"
+#include <array>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QOpenGLFunctions>
@@ -334,7 +335,8 @@ Viewport::Viewport(SceneGraph* scene, QWidget* parent)
     connect(m_btnFloor, &QPushButton::clicked, this, [this]{
         bool now = !m_scene->floorEnabled();
         m_scene->setFloorEnabled(now);
-        m_btnFloor->setText(now ? "Floor: ON" : "Floor: OFF");
+        m_btnFloor->setProperty("label", now ? "Floor: ON" : "Floor: OFF");
+        if (!m_compactButtons) m_btnFloor->setText(m_btnFloor->property("label").toString());
         m_btnFloor->setProperty("active", now);
         m_btnFloor->setIcon(Theme::icon("grid-3x3", now ? Theme::Tint::OnAccent : Theme::Tint::Text));
         Theme::repolish(m_btnFloor);
@@ -415,6 +417,10 @@ Viewport::Viewport(SceneGraph* scene, QWidget* parent)
         m_lightPanel->move(pos);
         m_lightPanel->show();
     });
+    for (QPushButton* b : {m_btnIk, m_btnSection, m_btnLight, m_btnFloor}) {
+        b->setProperty("fullWidth", b->width());
+        b->setProperty("label", b->text());
+    }
 }
 
 Viewport::~Viewport() {
@@ -490,6 +496,8 @@ void Viewport::setEdgeButtons(QWidget* left, const std::vector<QWidget*>& right)
     repositionOverlays();
 }
 
+namespace { constexpr int kIconButtonWidth = 32; }
+
 void Viewport::repositionOverlays() {
     const int mg = 10, gap = 4;
     int x = mg;
@@ -501,6 +509,7 @@ void Viewport::repositionOverlays() {
         btn->move(x, mg);
         x += btn->width() + gap;
     }
+    const int leftEnd = x - gap;
     int right = m_vpW - mg;
     for (auto it = m_edgeRight.rbegin(); it != m_edgeRight.rend(); ++it) {
         right -= (*it)->width();
@@ -508,14 +517,41 @@ void Viewport::repositionOverlays() {
         right -= gap;
     }
     if (!m_edgeRight.empty()) right -= 2 * gap;
-    m_btnFloor->move(right - m_btnFloor->width(), mg);
-    m_btnLight->move(m_btnFloor->x() - m_btnLight->width() - gap, mg);
-    m_btnSection->move(m_btnLight->x() - m_btnSection->width() - gap, mg);
-    m_btnIk->move(m_btnSection->x() - m_btnIk->width() - gap, mg);
-    m_viewCube->move(m_vpW - m_viewCube->width() - 2, m_btnFloor->y() + m_btnFloor->height() + gap);
+
+    // IK, Section, Lighting, Floor: full labels when they fit beside the view
+    // buttons, else icons only, else on a second row under the edge buttons
+    const std::array<QPushButton*, 4> group{m_btnIk, m_btnSection, m_btnLight, m_btnFloor};
+    auto groupWidth = [&](bool compact) {
+        int w = 0;
+        for (QPushButton* b : group)
+            w += compact ? kIconButtonWidth : b->property("fullWidth").toInt();
+        return w + 3 * gap;
+    };
+    const int room = right - leftEnd - 3 * gap;
+    setCompactButtons(groupWidth(false) > room);
+    int y = mg;
+    if (groupWidth(true) > room) {
+        right = m_vpW - mg;
+        y = mg + m_btnFront->height() + gap;
+    }
+    for (auto it = group.rbegin(); it != group.rend(); ++it) {
+        right -= (*it)->width();
+        (*it)->move(right, y);
+        right -= gap;
+    }
+    m_viewCube->move(m_vpW - m_viewCube->width() - 2, y + m_btnFloor->height() + gap);
     if (m_assemblePanel) {
         m_assemblePanel->adjustSize();
         m_assemblePanel->move(mg, m_btnFront->y() + m_btnFront->height() + 10);
+    }
+}
+
+void Viewport::setCompactButtons(bool compact) {
+    if (compact == m_compactButtons) return;
+    m_compactButtons = compact;
+    for (QPushButton* b : {m_btnIk, m_btnSection, m_btnLight, m_btnFloor}) {
+        b->setText(compact ? QString() : b->property("label").toString());
+        b->setFixedWidth(compact ? kIconButtonWidth : b->property("fullWidth").toInt());
     }
 }
 

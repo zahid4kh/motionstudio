@@ -230,6 +230,10 @@ private:
     QPushButton* m_btnLight  = nullptr;
     QPushButton* m_btnIk     = nullptr;
     QPushButton* m_btnSection = nullptr;
+    // Narrow viewport: IK/Section/Lighting/Floor show only their icons
+    // (text kept in the "label" property), and wrap below if still too wide
+    bool         m_compactButtons = false;
+    void         setCompactButtons(bool compact);
     SectionPanel* m_sectionPanel = nullptr;
     SectionPlane m_section;
     void drawSectionOutline();
