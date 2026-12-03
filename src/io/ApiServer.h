@@ -46,7 +46,7 @@ public:
     void    stop();
     bool    isListening() const;
     quint16 port() const;
-    int     clientCount() const { return int(m_clients.size()); }
+    int     clientCount() const { return int(m_peers.size()); }
     QString lastError() const { return m_error; }
     long    requestCount() const { return m_requests; }
     // The project file the scene was opened from or saved to ("" = none):
@@ -68,19 +68,21 @@ public:
     static std::vector<Robot> findRobots(const SceneGraph& scene);
     static QString pathOf(const SceneGraph& scene, int id);
 
-signals:
-    void clientsChanged(int count);
-    void activity();
-    // A program replaced the whole scene (scene.new, scene.open) or saved it
-    void projectReplaced(const QString& path);
-    void projectSaved(const QString& path);
-    // A program imported a model (scene.import); its top object
-    void imported(int rootId);
+    // ── Clients without a socket (the MCP endpoint in the app, tests) ──
+    // A peer is one client: replies to its requests go to `send` (in any
+    // order, matched by id). Its takes and pending answers end with it.
+    using Sender = std::function<void(const QJsonObject&)>;
+    int  openPeer(Sender send, const QString& client = {});
+    void closePeer(int peer);
+    // Handles one request {"id", "method", "params"} from a peer
+    void dispatch(int peer, const QJsonObject& request);
+    // Sends a reply ({"result"} or {"error"}) for request `id` to a peer, if still there
+    void answerLater(int peer, const QJsonValue& id, const QJsonObject& reply);
 
-private:
-    struct Call;
+    // ── Methods added by the app (view, undo …) ──
+    // An answer that waits for the simulation (a motion, a time, a condition)
     struct Pending {
-        QTcpSocket*      socket = nullptr;
+        int              peer = 0;
         QJsonValue       id;
         enum class Kind { Motion, Time, Condition } kind = Kind::Motion;
         int              motion = -1;
@@ -89,13 +91,45 @@ private:
         expr::Expression condition;
         QString          conditionText;
     };
+    // What a method gets: the peer, the request's id, and ways to answer later
+    struct Call {
+        int         peer = 0;
+        QJsonValue  id;
+        bool        deferred = false;   // answered later from checkPending (`pending`)
+        bool        async    = false;   // answered later by the method itself (answerLater)
+        Pending     pending;
+    };
     using Handler = std::function<QJsonValue(ApiServer*, const QJsonObject&, Call&)>;
+    // Adds or replaces a method. Methods listed in appMethods() that no one
+    // registered answer with the error not_available (motionstudio-server).
+    void registerMethod(const QString& name, Handler handler);
+    static const QStringList& appMethods();
+    QStringList methods() const;   // every method this server answers, sorted
+    void setAppWindow(bool app) { m_app = app; }
+    bool isApp() const { return m_app; }
+    // Throws the API error {code, message} from a method handler
+    [[noreturn]] static void raise(const QString& code, const QString& message);
 
+signals:
+    void clientsChanged(int count);
+    void activity();
+    // After each request: the client's name (from hello), the method, and
+    // "ok", "later" (answered when done) or the error code
+    void requestHandled(const QString& client, const QString& method, const QString& outcome);
+    // A program asks the app to show a note (app.message)
+    void statusMessage(const QString& text);
+    // A program replaced the whole scene (scene.new, scene.open) or saved it
+    void projectReplaced(const QString& path);
+    void projectSaved(const QString& path);
+    // A program imported a model (scene.import); its top object
+    void imported(int rootId);
+
+private:
     void onNewConnection();
     void onReadyRead(QTcpSocket* socket);
     void onDisconnected(QTcpSocket* socket);
-    void handleLine(QTcpSocket* socket, const QByteArray& line);
-    void send(QTcpSocket* socket, const QJsonObject& msg);
+    void handleLine(int peer, const QByteArray& line);
+    void send(int peer, const QJsonObject& msg);
     void checkPending();
     static const std::map<QString, Handler>& handlers();
 
@@ -111,6 +145,8 @@ private:
 
     // Methods
     QJsonValue hello(const QJsonObject& p, Call& c);
+    QJsonValue appCapabilities(const QJsonObject& p, Call& c);
+    QJsonValue appMessage(const QJsonObject& p, Call& c);
     QJsonValue simState(const QJsonObject& p, Call& c);
     QJsonValue simPlay(const QJsonObject& p, Call& c);
     QJsonValue simPause(const QJsonObject& p, Call& c);
@@ -160,7 +196,6 @@ private:
     QJsonObject sensorJson(const SensorConfig& s) const;
     Operation   readOperation(const QJsonObject& o, const std::vector<Operation>& before);
     QJsonObject operationJson(const Operation& op, const Sequence& seq) const;
-    void        answerLater(QTcpSocket* socket, const QJsonValue& id, const QJsonObject& reply);
     QJsonValue  sceneNew(const QJsonObject& p, Call& c);
     QJsonValue  sceneOpen(const QJsonObject& p, Call& c);
     QJsonValue  sceneSave(const QJsonObject& p, Call& c);
@@ -198,11 +233,20 @@ private:
     SimulationEngine* m_sim;
     QTcpServer*       m_server = nullptr;
     QTcpServer*       m_server6 = nullptr;   // ::1 too, when on localhost (TcpListen.h)
-    std::vector<QTcpSocket*> m_clients;
-    QHash<QTcpSocket*, QByteArray> m_buffers;
+    struct PeerRt {
+        Sender      send;
+        QString     client;                      // from hello
+        QTcpSocket* socket = nullptr;            // null: an in-process peer
+        QByteArray  buffer;
+    };
+    std::map<int, PeerRt> m_peers;
+    QHash<QTcpSocket*, int> m_socketPeer;
+    int               m_nextPeer = 1;
+    std::map<QString, Handler> m_extra;          // registerMethod
+    bool              m_app = false;
     std::vector<Pending> m_pending;
     struct TakeRt {
-        QTcpSocket* socket = nullptr;            // dropped when it disconnects
+        int         peer = 0;                    // dropped when it goes
         std::unique_ptr<take::Recorder> recorder;
     };
     std::map<int, TakeRt> m_takes;

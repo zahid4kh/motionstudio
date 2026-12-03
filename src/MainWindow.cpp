@@ -886,7 +886,9 @@ void MainWindow::buildStatusBar() {
     m_timeline->setComponents(m_components);
 #endif
     m_api = new ApiServer(m_scene, m_sim, this);
+    m_api->setAppWindow(true);
     connect(m_api, &ApiServer::clientsChanged, this, &MainWindow::updateApiLabel);
+    connect(m_api, &ApiServer::statusMessage, this, [this](const QString& text){ showStatus(text); });
     // Programs that build scenes: they never throw away unsaved work unasked
     m_api->setUnsavedCheck([this]{ return m_dirty; });
     connect(m_api, &ApiServer::projectReplaced, this, [this](const QString& path){

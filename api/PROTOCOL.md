@@ -61,6 +61,7 @@ Commands that need the simulation start it when it isn't running. These are the 
 | `simulation_active` | The scene can't change while the simulation is active: call `sim.reset` first |
 | `unsaved` | `scene.new` / `scene.open` in the app while its project has unsaved changes: save, or pass `"discard": true` |
 | `not_running` | The value exists only while the simulation runs |
+| `not_available` | The method needs the MotionStudio app window (a screenshot, the camera, undo); `motionstudio-server` can't do it |
 | `step_unavailable` | `scene.import` of a STEP file, but OpenCASCADE isn't installed (or is broken): install it in MotionStudio under Tools › STEP Import Support, or start `motionstudio-server --occt <dir>` |
 
 ## Motions
@@ -79,7 +80,9 @@ Every move creates a **motion** with an id.
 
 | Method | Params | Result |
 |---|---|---|
-| `hello` | `client?` | `{server, version, protocol, units: {length, angle, time}}` |
+| `hello` | `client?` (a name for the app's activity log) | `{server, app, version, protocol, units: {length, angle, time}}`; `app` is true in the app window, false in `motionstudio-server` |
+| `app.capabilities` | — | `{version, protocol, app, step: {available, occt, message?}, physics, opcua, video, methods: [names]}` |
+| `app.message` | `text` | `{shown}`: shows a short note in the app's status bar (what a program is doing) |
 | `sim.state` | — | `{active, running, time, speed}` |
 | `sim.play` / `sim.pause` / `sim.reset` | — | the state |
 | `sim.speed` | `factor` (0.05 … 20) | the state |

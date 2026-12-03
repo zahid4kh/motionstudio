@@ -3549,6 +3549,28 @@ struct ApiClient {
 };
 QString errorCode(const QJsonObject& r) { return r.value("error").toObject().value("code").toString(); }
 QJsonObject result(const QJsonObject& r) { return r.value("result").toObject(); }
+
+// An in-process client of the API (as the app's MCP endpoint is): no socket
+struct PeerClient {
+    ApiServer& server;
+    int peer = 0, next = 1;
+    std::vector<QJsonObject> replies;
+    explicit PeerClient(ApiServer& s, const QString& name = "test")
+        : server(s), peer(s.openPeer([this](const QJsonObject& o) { replies.push_back(o); }, name)) {}
+    ~PeerClient() { server.closePeer(peer); }
+    QJsonObject call(const QString& method, const QJsonObject& params = {}, int timeoutMs = 20000) {
+        const int id = next++;
+        server.dispatch(peer, QJsonObject{{"id", id}, {"method", method}, {"params", params}});
+        QElapsedTimer t;
+        t.start();
+        while (true) {
+            for (size_t i = 0; i < replies.size(); ++i)
+                if (replies[i].value("id").toInt() == id) { QJsonObject o = replies[i]; replies.erase(replies.begin() + long(i)); return o; }
+            if (t.elapsed() > timeoutMs) return {};
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        }
+    }
+};
 } // namespace
 
 TEST(apiMotionsLeaveAStretchedArm) {
@@ -3660,6 +3682,49 @@ TEST(serversRefuseATakenPort) {
     OpcUaServer ua(&g, &sim);
     CHECK(!ua.start(a.port(), any) && ua.lastError().contains(QString::number(a.port())));
 #endif
+}
+
+TEST(apiServerServesInProcessPeers) {
+    SceneGraph g;
+    robot::build(g, robot::defaultSpec(robot::Kind::Articulated));
+    SimulationEngine sim(&g);
+    sim.setSpeedFactor(20);
+    ApiServer server(&g, &sim);
+    QStringList log;
+    QObject::connect(&server, &ApiServer::requestHandled, [&](const QString& client, const QString& method, const QString& outcome) {
+        log << client + " " + method + " " + outcome;
+    });
+    QString note;
+    QObject::connect(&server, &ApiServer::statusMessage, [&](const QString& t) { note = t; });
+    {
+        PeerClient c(server, "agent");
+        CHECK(server.clientCount() == 1);
+        CHECK(result(c.call("hello")).value("app").toBool() == false);
+        const QJsonObject caps = result(c.call("app.capabilities"));
+        CHECK(caps.value("methods").toArray().contains("robot.info"));
+        CHECK(caps.value("app").toBool() == false);
+        // App-window methods aren't there without the window
+        CHECK(errorCode(c.call("view.screenshot")) == "not_available");
+        CHECK(errorCode(c.call("no.such")) == "unknown_method");
+        // A motion answered later, by the scan that finishes it
+        const QString rname = ApiServer::findRobots(g).front().name;
+        const QJsonObject m = c.call("tool.moveL", {{"robot", rname}, {"target", QJsonObject{{"y", -50}}}, {"relative", true}});
+        CHECK(result(m).value("state").toString() == "done");
+        c.call("app.message", {{"text", "Moving the robot"}});
+        CHECK(note == "Moving the robot");
+        // A method the app adds replaces not_available
+        server.registerMethod("view.fit", [](ApiServer*, const QJsonObject& p, ApiServer::Call&) -> QJsonValue {
+            if (p.value("fail").toBool()) ApiServer::raise("bad_request", "asked to fail");
+            return QJsonObject{{"fitted", true}};
+        });
+        CHECK(result(c.call("view.fit")).value("fitted").toBool());
+        CHECK(errorCode(c.call("view.fit", {{"fail", true}})) == "bad_request");
+        CHECK(server.methods().contains("view.fit"));
+    }
+    CHECK(server.clientCount() == 0);
+    CHECK(log.contains("agent tool.moveL later"));
+    CHECK(log.contains("agent view.screenshot not_available"));
+    CHECK(log.contains("agent robot.info ok") || log.contains("agent hello ok"));
 }
 
 TEST(apiServerAnswersOverTcp) {

@@ -441,11 +441,6 @@ QJsonObject ApiServer::sensorJson(const SensorConfig& s) const {
     return o;
 }
 
-void ApiServer::answerLater(QTcpSocket* socket, const QJsonValue& id, const QJsonObject& reply) {
-    QJsonObject msg = reply;
-    msg["id"] = id;
-    send(socket, msg);
-}
 
 // ── Projects ─────────────────────────────────────────────────────────────────
 
@@ -584,7 +579,7 @@ QJsonValue ApiServer::sceneImport(const QJsonObject& p, Call& c) {
         if (up != "z" && up != "y") fail("bad_request", "\"upAxis\" is \"z\" (most CAD) or \"y\"");
         // Reading a big file takes a while: on a worker, answered when done
         c.async = true;
-        QPointer<QTcpSocket> socket = c.socket;
+        const int peer = c.peer;
         const QJsonValue id = c.id;
         auto* watcher = new QFutureWatcher<StepResult>(this);
         connect(watcher, &QFutureWatcher<StepResult>::finished, this, [=, this] {
@@ -601,7 +596,7 @@ QJsonValue ApiServer::sceneImport(const QJsonObject& p, Call& c) {
             } catch (const ApiError& e) {
                 reply["error"] = QJsonObject{{"code", e.code}, {"message", e.message}};
             }
-            if (socket) answerLater(socket, id, reply);
+            answerLater(peer, id, reply);
         });
         watcher->setFuture(QtConcurrent::run([path] {
             StepResult r;

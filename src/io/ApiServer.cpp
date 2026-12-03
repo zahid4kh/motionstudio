@@ -5,6 +5,9 @@
 #include "../physics/SimulationEngine.h"
 #include "../robot/Gait.h"
 #include "../scene/SceneGraph.h"
+#include "../import/StepBackend.h"
+#include "Ffmpeg.h"
+#include "OpcUaServer.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -219,14 +222,19 @@ bool ApiServer::start(quint16 port, const QHostAddress& address) {
 
 void ApiServer::stop() {
     m_pending.clear();
-    for (QTcpSocket* s : m_clients) {
-        s->disconnect(this);
-        s->abort();
-        s->deleteLater();
+    const bool had = !m_peers.empty();
+    for (auto it = m_peers.begin(); it != m_peers.end();) {
+        if (QTcpSocket* s = it->second.socket) {
+            s->disconnect(this);
+            s->abort();
+            s->deleteLater();
+            it = m_peers.erase(it);
+        } else {
+            ++it;   // in-process peers stay: they close themselves
+        }
     }
-    const bool had = !m_clients.empty();
-    m_clients.clear();
-    m_buffers.clear();
+    m_socketPeer.clear();
+    m_takes.clear();
     if (m_server) {
         m_server->close();
         delete m_server;
@@ -237,18 +245,51 @@ void ApiServer::stop() {
         delete m_server6;
         m_server6 = nullptr;
     }
-    if (had) emit clientsChanged(0);
+    if (had) emit clientsChanged(clientCount());
 }
 
 bool ApiServer::isListening() const { return m_server && m_server->isListening(); }
 quint16 ApiServer::port() const { return m_server ? m_server->serverPort() : 0; }
+
+int ApiServer::openPeer(Sender sendFn, const QString& client) {
+    const int id = m_nextPeer++;
+    PeerRt& p = m_peers[id];
+    p.send = std::move(sendFn);
+    p.client = client;
+    emit clientsChanged(clientCount());
+    return id;
+}
+
+void ApiServer::closePeer(int peer) {
+    auto it = m_peers.find(peer);
+    if (it == m_peers.end()) return;
+    // Its motions carry on; only the answers it waits for are dropped
+    m_pending.erase(std::remove_if(m_pending.begin(), m_pending.end(),
+                                   [peer](const Pending& p) { return p.peer == peer; }),
+                    m_pending.end());
+    for (auto t = m_takes.begin(); t != m_takes.end();)
+        t = t->second.peer == peer ? m_takes.erase(t) : std::next(t);
+    if (QTcpSocket* s = it->second.socket) {
+        m_socketPeer.remove(s);
+        s->deleteLater();
+    }
+    m_peers.erase(it);
+    emit clientsChanged(clientCount());
+}
 
 void ApiServer::onNewConnection() {
     auto* server = qobject_cast<QTcpServer*>(sender());
     if (!server) return;
     while (QTcpSocket* s = server->nextPendingConnection()) {
         s->setSocketOption(QAbstractSocket::LowDelayOption, 1);
-        m_clients.push_back(s);
+        const int id = m_nextPeer++;
+        PeerRt& p = m_peers[id];
+        p.socket = s;
+        p.send = [s](const QJsonObject& msg) {
+            if (s->state() == QAbstractSocket::ConnectedState)
+                s->write(QJsonDocument(msg).toJson(QJsonDocument::Compact) + '\n');
+        };
+        m_socketPeer.insert(s, id);
         connect(s, &QTcpSocket::readyRead, this, [this, s] { onReadyRead(s); });
         connect(s, &QTcpSocket::disconnected, this, [this, s] { onDisconnected(s); });
         emit clientsChanged(clientCount());
@@ -256,43 +297,67 @@ void ApiServer::onNewConnection() {
 }
 
 void ApiServer::onDisconnected(QTcpSocket* s) {
-    // Its motions carry on; only the answers it waits for are dropped
-    m_pending.erase(std::remove_if(m_pending.begin(), m_pending.end(),
-                                   [s](const Pending& p) { return p.socket == s; }),
-                    m_pending.end());
-    for (auto it = m_takes.begin(); it != m_takes.end();)
-        it = it->second.socket == s ? m_takes.erase(it) : std::next(it);
-    m_clients.erase(std::remove(m_clients.begin(), m_clients.end(), s), m_clients.end());
-    m_buffers.remove(s);
-    s->deleteLater();
-    emit clientsChanged(clientCount());
+    const int peer = m_socketPeer.value(s, 0);
+    if (peer) closePeer(peer);
+    else s->deleteLater();
 }
 
 void ApiServer::onReadyRead(QTcpSocket* s) {
-    QByteArray& buf = m_buffers[s];
+    const int peer = m_socketPeer.value(s, 0);
+    if (!peer) return;
+    QByteArray& buf = m_peers[peer].buffer;
     buf += s->readAll();
     int nl;
     while ((nl = buf.indexOf('\n')) >= 0) {
         const QByteArray line = buf.left(nl).trimmed();
         buf.remove(0, nl + 1);
-        if (!line.isEmpty()) handleLine(s, line);
-        if (!m_buffers.contains(s)) return;   // disconnected while handling
+        if (!line.isEmpty()) handleLine(peer, line);
+        if (!m_peers.count(peer)) return;   // disconnected while handling
     }
     if (buf.size() > kMaxLine) {
-        send(s, QJsonObject{{"id", QJsonValue()}, {"error", QJsonObject{{"code", "bad_request"},
-                                                                         {"message", "request too long"}}}});
+        send(peer, QJsonObject{{"id", QJsonValue()}, {"error", QJsonObject{{"code", "bad_request"},
+                                                                            {"message", "request too long"}}}});
         s->disconnectFromHost();
     }
 }
 
-void ApiServer::send(QTcpSocket* s, const QJsonObject& msg) {
-    if (!s || s->state() != QAbstractSocket::ConnectedState) return;
-    s->write(QJsonDocument(msg).toJson(QJsonDocument::Compact) + '\n');
+void ApiServer::send(int peer, const QJsonObject& msg) {
+    auto it = m_peers.find(peer);
+    if (it != m_peers.end() && it->second.send) it->second.send(msg);
+}
+
+void ApiServer::answerLater(int peer, const QJsonValue& id, const QJsonObject& reply) {
+    QJsonObject msg = reply;
+    msg["id"] = id;
+    send(peer, msg);
+}
+
+void ApiServer::raise(const QString& code, const QString& message) { fail(code, message); }
+
+void ApiServer::registerMethod(const QString& name, Handler handler) { m_extra[name] = std::move(handler); }
+
+// Methods only the app window can answer: motionstudio-server says not_available
+const QStringList& ApiServer::appMethods() {
+    static const QStringList m = {
+        "view.screenshot", "view.camera", "view.fit", "view.preset", "view.projection", "view.section",
+        "edit.undo", "edit.redo", "edit.history", "app.panel", "video.export",
+    };
+    return m;
+}
+
+QStringList ApiServer::methods() const {
+    QStringList out;
+    for (const auto& [name, h] : handlers()) out << name;
+    for (const auto& [name, h] : m_extra) if (!out.contains(name)) out << name;
+    out.sort();
+    return out;
 }
 
 const std::map<QString, ApiServer::Handler>& ApiServer::handlers() {
     static const std::map<QString, Handler> h = {
         {"hello",            &ApiServer::hello},
+        {"app.capabilities", &ApiServer::appCapabilities},
+        {"app.message",      &ApiServer::appMessage},
         {"sim.state",        &ApiServer::simState},
         {"sim.play",         &ApiServer::simPlay},
         {"sim.pause",        &ApiServer::simPause},
@@ -361,38 +426,53 @@ const std::map<QString, ApiServer::Handler>& ApiServer::handlers() {
     return h;
 }
 
-void ApiServer::handleLine(QTcpSocket* s, const QByteArray& line) {
-    ++m_requests;
-    emit activity();
+void ApiServer::handleLine(int peer, const QByteArray& line) {
     QJsonParseError perr;
     const QJsonDocument doc = QJsonDocument::fromJson(line, &perr);
+    if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
+        ++m_requests;
+        send(peer, QJsonObject{{"id", QJsonValue()}, {"error", QJsonObject{{"code", "bad_request"},
+             {"message", "each line must be one JSON object: " +
+                         (perr.error != QJsonParseError::NoError ? perr.errorString() : QString("not an object"))}}}});
+        return;
+    }
+    dispatch(peer, doc.object());
+}
+
+void ApiServer::dispatch(int peer, const QJsonObject& req) {
+    ++m_requests;
+    emit activity();
     Call call;
-    call.socket = s;
-    auto error = [&](const QString& code, const QString& message) {
-        send(s, QJsonObject{{"id", call.id}, {"error", QJsonObject{{"code", code}, {"message", message}}}});
-    };
-    if (perr.error != QJsonParseError::NoError || !doc.isObject())
-        return error("bad_request", "each line must be one JSON object: " +
-                     (perr.error != QJsonParseError::NoError ? perr.errorString() : QString("not an object")));
-    const QJsonObject req = doc.object();
+    call.peer = peer;
     call.id = req.value("id");
     const QString method = req.value("method").toString();
-    auto it = handlers().find(method);
-    if (it == handlers().end())
+    auto client = [&] { auto it = m_peers.find(peer); return it == m_peers.end() ? QString() : it->second.client; };
+    auto error = [&](const QString& code, const QString& message) {
+        send(peer, QJsonObject{{"id", call.id}, {"error", QJsonObject{{"code", code}, {"message", message}}}});
+        emit requestHandled(client(), method, code);
+    };
+    Handler handler;
+    if (auto e = m_extra.find(method); e != m_extra.end()) handler = e->second;
+    else if (auto it = handlers().find(method); it != handlers().end()) handler = it->second;
+    else if (appMethods().contains(method))
+        return error("not_available", QString("%1 needs the MotionStudio app window; motionstudio-server can't do it").arg(method));
+    else
         return error("unknown_method", method.isEmpty() ? QString("no \"method\"")
                                                         : QString("there is no method \"%1\"").arg(method));
     const QJsonValue pv = req.value("params");
     if (!pv.isUndefined() && !pv.isNull() && !pv.isObject()) return error("bad_request", "\"params\" must be an object");
     try {
-        const QJsonValue result = it->second(this, pv.toObject(), call);
-        if (call.async) return;
+        const QJsonValue result = handler(this, pv.toObject(), call);
+        if (call.async) { emit requestHandled(client(), method, "later"); return; }
         if (call.deferred) {
-            call.pending.socket = s;
+            call.pending.peer = peer;
             call.pending.id = call.id;
             m_pending.push_back(std::move(call.pending));
+            emit requestHandled(client(), method, "later");
             return;
         }
-        send(s, QJsonObject{{"id", call.id}, {"result", result}});
+        send(peer, QJsonObject{{"id", call.id}, {"result", result}});
+        emit requestHandled(client(), method, "ok");
     } catch (const ApiError& e) {
         error(e.code, e.message);
     }
@@ -430,9 +510,9 @@ void ApiServer::checkPending() {
             else answered = false;
         }
         if (!answered) { ++i; continue; }
-        QTcpSocket* s = p.socket;
+        const int peer = p.peer;
         m_pending.erase(m_pending.begin() + long(i));
-        send(s, reply);
+        send(peer, reply);
     }
 }
 
@@ -569,11 +649,42 @@ QJsonValue ApiServer::submit(const QJsonObject& p, Call& call, const AutomationE
 
 // ── Methods ──────────────────────────────────────────────────────────────────
 
-QJsonValue ApiServer::hello(const QJsonObject&, Call&) {
+QJsonValue ApiServer::hello(const QJsonObject& p, Call& c) {
+    if (given(p, "client")) if (auto it = m_peers.find(c.peer); it != m_peers.end())
+        it->second.client = p.value("client").toString().left(80);
     return QJsonObject{{"server", "MotionStudio"},
+                       {"app", m_app},
                        {"version", QCoreApplication::applicationVersion()},
                        {"protocol", kProtocol},
                        {"units", QJsonObject{{"length", "mm"}, {"angle", "deg"}, {"time", "s"}}}};
+}
+
+// What this MotionStudio can do: the window, STEP import, physics, OPC UA, video
+QJsonValue ApiServer::appCapabilities(const QJsonObject&, Call&) {
+    const StepBackend::Status step = StepBackend::status();
+    const bool stepOk = step.state == StepBackend::State::Ready || step.state == StepBackend::State::BuiltIn;
+    QJsonObject stepJ{{"available", stepOk}, {"occt", step.occtVersion}};
+    if (!stepOk) stepJ["message"] = step.message;
+#ifdef MUJOCO_ENABLED
+    const bool physics = true;
+#else
+    const bool physics = false;
+#endif
+    return QJsonObject{{"version", QCoreApplication::applicationVersion()},
+                       {"protocol", kProtocol},
+                       {"app", m_app},
+                       {"step", stepJ},
+                       {"physics", physics},
+                       {"opcua", OpcUaServer::available()},
+                       {"video", m_app && !ffmpeg::executable().isEmpty()},
+                       {"methods", QJsonArray::fromStringList(methods())}};
+}
+
+// A short note in the app's status bar (what a program is doing)
+QJsonValue ApiServer::appMessage(const QJsonObject& p, Call&) {
+    const QString t = text(p, "text").left(200);
+    emit statusMessage(t);
+    return QJsonObject{{"shown", m_app}};
 }
 
 QJsonValue ApiServer::simState(const QJsonObject&, Call&) {
@@ -1038,7 +1149,7 @@ QJsonValue ApiServer::takeStart(const QJsonObject& p, Call& c) {
     const double rate = number(p, "rate", 0);
     if (rate < 0 || !std::isfinite(rate)) fail("bad_request", "rate must be positive (samples per second), or 0 for every scan");
     TakeRt t;
-    t.socket = c.socket;
+    t.peer = c.peer;
     t.recorder = std::make_unique<take::Recorder>(*m_scene, r.root, r.joints, rate);
     const int id = m_nextTake++;
     QJsonArray cols;

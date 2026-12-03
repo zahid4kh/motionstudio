@@ -69,11 +69,3 @@ inline QString listOf(QStringList names, int max = 12) {
 }
 
 } // namespace apicommon
-
-struct ApiServer::Call {
-    QTcpSocket* socket = nullptr;
-    QJsonValue  id;
-    bool        deferred = false;   // answered later from checkPending (`pending`)
-    bool        async    = false;   // answered later by the method itself (answerLater)
-    Pending     pending;
-};
