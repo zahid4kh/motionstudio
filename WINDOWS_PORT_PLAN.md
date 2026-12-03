@@ -362,7 +362,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       choice: QSettings `viewport/softwareGL`, applied at the next start through
       `Qt::AA_UseSoftwareOpenGL` before `QApplication` is built. Log
       `GL_RENDERER` in Help › About.
-- [ ] **Discrete GPU** on hybrid laptops. In `src/main.cpp` under `Q_OS_WIN`:
+- [x] **Discrete GPU** on hybrid laptops. In `src/main.cpp` under `Q_OS_WIN`:
       `extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
       __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }`.
 - [ ] **Simulation pacing.** Make `SimulationEngine::m_timer` a

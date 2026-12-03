@@ -6,6 +6,15 @@
 #include "MainWindow.h"
 #include "ui/Theme.h"
 
+#ifdef Q_OS_WIN
+// Hybrid-GPU laptops: ask the NVIDIA and AMD drivers for the discrete GPU,
+// or the viewport runs on the integrated one.
+extern "C" {
+__declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+__declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
+}
+#endif
+
 int main(int argc, char* argv[]) {
     QSurfaceFormat fmt;
     fmt.setVersion(3, 3);
