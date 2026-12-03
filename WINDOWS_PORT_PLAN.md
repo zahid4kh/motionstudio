@@ -1,0 +1,714 @@
+# MotionStudio on Windows: port plan
+
+This plan is for Claude Code running on the owner's Windows laptop, on the
+`windows-port` branch. It was written on the Linux machine after reading the
+code. Work through it phase by phase, ticking the boxes (`- [x]`) in this file
+as you go. Line numbers are from commit `0a028f6`; search by name if they have
+moved.
+
+---
+
+## 0. Ground rules (read first)
+
+- **Commits:** commit each feature on its own as soon as it builds and its
+  tests pass. Never put a whole session in one commit. Messages are short plain
+  sentences, like the history ("Draw a walking robot's footprints in the
+  viewport"). Tick this plan's boxes in the same commit as the work.
+- **Never push** and never merge into `main`. The owner pushes and merges.
+- **Linux must keep working.** Every change must still build and pass the tests
+  on Linux (GCC, Qt 6.4.2, OCCT 7.6.3, MuJoCo 3.10.0). Put Windows-only code
+  under `#ifdef Q_OS_WIN` / `if(WIN32)`. Don't use Qt APIs newer than 6.4
+  unguarded: Linux has Qt 6.4.2.
+- **Everything happens inside the app.** The owner must never need an external
+  tool to use a feature. No "install X from the web and put it on PATH" for end
+  users. Build-time developer tools are fine.
+- **Secrets:** never read, print or edit `~/.pypirc`, `~/.gradle/gradle.properties`
+  (the signing key) or any token. Don't commit secrets.
+- **Ask before installing software** on the laptop. Give the owner
+  step-by-step instructions when they have to click through something.
+- Nothing hardware-specific (no ESP32, no particular PLC).
+- `CLAUDE.md` is **gitignored**, so it is not in the clone. If the owner copies
+  it over, read it: it documents the architecture in detail. Otherwise §1 is the
+  short version.
+- **GUI testing.** You probably can't drive the GUI yourself on Windows. Where a
+  phase needs eyes on the app, write a short numbered click list for the owner
+  and wait for the result.
+
+---
+
+## 1. Context
+
+MotionStudio is a Qt 6 / OpenGL 3.3 digital-twin and robot simulation app
+(C++20, CMake). The pieces:
+
+| Piece | Where | Notes |
+|---|---|---|
+| `MotionStudioCore` (static lib) | `src/scene`, `src/automation`, `src/physics`, `src/io`, `src/import`, `src/robot`, `src/serialization` | No widgets or OpenGL; linked by the app, the server and the tests |
+| `MotionStudio` (GUI app) | `src/main.cpp`, `src/MainWindow.cpp`, `src/ui`, `src/viewport` | Theme in `src/ui/Theme.cpp` (one app-wide stylesheet; never `setStyleSheet` in widgets) |
+| `motionstudio-server` (console) | `src/server/main.cpp` | Headless robot API (+ `--opcua`) |
+| `MotionStudioTests` | `tests/main.cpp` | `-DMOTIONSTUDIO_TESTS=ON`; exit code 0 = pass; ~93 tests |
+| API libraries | `api/python`, `api/cpp`, `api/kotlin` | JSON lines over TCP, port 5800; live tests start `motionstudio-server` |
+
+Dependencies:
+
+| Dependency | How it is found today | Required? |
+|---|---|---|
+| Qt 6 (Core Gui Widgets OpenGL OpenGLWidgets Concurrent Network Xml) | `find_package` | yes |
+| nlohmann/json 3.11.3 | FetchContent | yes |
+| open62541 v1.4.16 (OPC UA) | FetchContent, static; needs Python 3 at configure | option `MOTIONSTUDIO_OPCUA` (ON) |
+| MuJoCo 3.10.0 | `$ENV{HOME}/mujoco-3.10.0`, hard-coded `libmujoco.so.3.10.0` | optional (`MUJOCO_ENABLED`); without it the sim is kinematic only |
+| OpenCASCADE (STEP import) | `find_path`/`find_library(TKXDESTEP)`, compile-time link of 20 `TK*` libs | optional (`OCCT_ENABLED`) |
+| ffmpeg (video export) | `QStandardPaths::findExecutable("ffmpeg")` at run time | optional; PNG frames without it |
+
+Commands on Linux, for reference: `./run.sh` (configure, build, run), tests:
+`cmake -B build -DMOTIONSTUDIO_TESTS=ON && cmake --build build && ./build/MotionStudioTests`.
+
+---
+
+## 2. What is Linux-only today (found while writing this plan)
+
+Each item has a phase below that fixes it.
+
+1. **CMake**
+   - MuJoCo: path from `$ENV{HOME}` (unset on Windows). The imported target
+     points at `libmujoco.so.3.10.0` with no `IMPORTED_IMPLIB`, so it can't link
+     on MSVC. Nothing copies `mujoco.dll` next to the exe (Windows has no rpath
+     or `LD_LIBRARY_PATH`).
+   - OCCT: found by `TKXDESTEP`. **OCCT 7.8+ merged the STEP toolkits**
+     (`TKSTEP*`, `TKXDESTEP` became `TKDESTEP`, plus `TKDE`), so neither the find
+     nor the hard-coded link list works with a current OCCT. Check the real names
+     in the installed `lib` folder.
+   - No MSVC flags. 104 source files hold non-ASCII text (417 string literals:
+     `›`, `×`, `°`, `—`) and need `/utf-8`. `M_PI` is used in ~20 files and needs
+     `_USE_MATH_DEFINES`. `tests/main.cpp` is ~5000 lines and probably needs
+     `/bigobj`. `NOMINMAX` is needed once `windows.h` appears.
+   - The app is not `WIN32_EXECUTABLE`, so a console window would open with it.
+     It has no `.ico` and no version resource.
+2. **`run.sh`, `api/cpp/tests/run.sh`, `packaging/build-deb.sh`** are bash. The
+   `packaging/` folder is gitignored, so don't put Windows packaging there.
+3. **HiDPI viewport bug.** `Viewport::resizeGL` (`src/viewport/Viewport.cpp:448`)
+   and `paintGL` (`:558`, `:567`, `:625`) call `glViewport(0,0,w,h)` with
+   *logical* pixels. At Windows' usual 125/150/200% scaling the scene draws into
+   the lower-left part of the view. `devicePixelRatio` is used only in
+   `Theme.cpp` and `TimelineBar.cpp`. Picking, overlays and the export FBO all
+   need checking.
+4. **Wide lines.** `glLineWidth(1.5/2.5)` (`Viewport.cpp:1033`, `:1189`, `:1200`)
+   isn't guaranteed in a core profile. Mesa does it; some Windows drivers (AMD,
+   Intel) clamp to 1 or raise `GL_INVALID_VALUE`.
+5. **Simulation pacing.** `SimulationEngine` (`src/physics/SimulationEngine.cpp:13`)
+   runs one scan per 16 ms `QTimer` tick with the default *coarse* timer. On
+   Windows that lands on the 15.6 ms system tick, often 31 ms, so "1×" runs
+   slower than real time. The OPC UA server timer is already `PreciseTimer`;
+   `OpcUaClient` (`start(10)`) is not.
+6. **`localhost` is IPv6 first on Windows.** The API, Modbus and OPC UA servers
+   listen on `QHostAddress::LocalHost` (IPv4 only). The clients default to
+   `"localhost"`: Python `client.py:24`, C++ `motionstudio.hpp:35`, Kotlin
+   `MotionStudio.kt:597`, and the OPC UA panel `opc.tcp://localhost:4840`. On
+   Windows `localhost` resolves to `::1` first, and a refused TCP connect is
+   retried for about **2 s** before falling back to IPv4. So every connect is
+   2 s late.
+7. **Port sharing.** `OpcUaServer::start` (`src/io/OpcUaServer.cpp:277`) relies
+   on Linux `SO_REUSEPORT` semantics and probes with a `QTcpServer` first. On
+   Windows, `SO_REUSEADDR` lets a second socket steal a bound port. Verify that
+   a second server on a taken port fails cleanly.
+8. **Title bar.** The app has its own dark/light theme (`View › Theme`), but the
+   native Windows title bar follows the *system* setting. A dark app gets a
+   white title bar.
+9. **Hybrid-GPU laptops** will run the viewport on the integrated GPU unless the
+   exe exports `NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance`.
+10. **STEP import messages:** `MainWindow::importStepFile`
+    (`src/MainWindow.cpp:1069`) says "Install the libocct-*-dev packages and
+    rebuild". The API says "built without STEP import (OpenCASCADE)"
+    (`src/io/ApiScene.cpp:570`). On Windows the user must instead be able to
+    **download and install OCCT from inside the app** (§7–§9).
+11. **ffmpeg** is "install it yourself" (`src/ui/TimelineBar.cpp:117–129`).
+    That's fine on Linux, but on Windows practically nobody has it.
+12. **API library tests** look for `build/motionstudio-server` with no `.exe`:
+    Python `tests/test_live.py:23`, Kotlin `build.gradle.kts:37`, C++
+    `tests/run.sh:6`. Python reads the server's output with `text=True`, which
+    means cp1252 on Windows, but the server prints UTF-8.
+13. **Console output:** `motionstudio-server` prints UTF-8 (`fputs`, `src/server/main.cpp:22`).
+    A Windows console shows mojibake unless the code page is set to UTF-8.
+14. **Docs and in-app text:**
+    - The README and USAGE give `./run.sh` and `LD_LIBRARY_PATH` commands.
+    - Help `io.md:11` says port 502 needs admin rights "on Linux".
+    - The API dialog's quick start says `pip install`; on Windows it's
+      `py -m pip install`.
+15. **SVG icons.** The UI icons are SVGs tinted at paint time, which needs Qt's
+    SVG icon engine. The app doesn't link `Qt6::Svg`, so `windeployqt` may leave
+    out `iconengines/qsvgicon.dll` and `imageformats/qsvg.dll`. The result would
+    be a UI with no icons.
+
+Already fine (no work expected, but verify):
+- `QSettings("MotionStudio","MotionStudio")` goes to the registry.
+- `QStandardPaths`, and the STEP healing resource (`StepImporter.cpp:460`
+  writes to the cache folder and sets `CSF_STEPDefaults` with native
+  separators).
+- STEP paths are passed to OCCT as UTF-8 (`StepImporter.cpp:503`); OCCT
+  converts UTF-8 to wide on Windows.
+- The C++ API library already has a Winsock branch (`api/cpp/src/motionstudio.cpp:14`),
+  never compiled.
+- `api/kotlin/gradlew.bat` exists.
+
+---
+
+## 3. Phase 0: developer setup on the laptop
+
+Ask the owner before installing anything. Suggested set:
+
+- [ ] Visual Studio 2022 Build Tools (or Community) with the **Desktop
+      development with C++** workload (MSVC v143, Windows 11 SDK). Use the
+      **x64 Native Tools / Developer PowerShell** for every build.
+- [ ] CMake ≥ 3.21 and Ninja. Both come with VS; check with `cmake --version`
+      and `ninja --version`.
+- [ ] Git for Windows. Check that `git config core.autocrlf` doesn't matter:
+      `.gitattributes` (commit `0a028f6`) pins line endings.
+- [ ] Python 3.11+ from python.org, ticking "Add to PATH" (open62541 needs it
+      at configure; the API tests need it).
+- [ ] Qt 6.8 LTS, **MSVC 2022 64-bit**, via the Qt Online Installer. Also tick
+      **Qt SVG** (needed at run time, see §2.15). Note the path, e.g. `C:\Qt\6.8.3\msvc2022_64`.
+- [ ] MuJoCo 3.10.0 for Windows (`mujoco-3.10.0-windows-x86_64.zip` from
+      github.com/google-deepmind/mujoco/releases), extracted to
+      `%USERPROFILE%\mujoco-3.10.0`. It has `bin\mujoco.dll`, `lib\mujoco.lib`
+      and `include\`.
+- [ ] OCCT for development: built by the script from Phase 5
+      (`windows/build-occt.ps1`). Do Phases 1–4 without OCCT first.
+- [ ] JDK 17+ for the Kotlin library tests (optional, Phase 10).
+
+Write the exact versions you used into §13 (Versions used).
+
+---
+
+## 4. Phase 1: build with MSVC
+
+Goal: `MotionStudio.exe`, `motionstudio-server.exe` and `MotionStudioTests.exe`
+build with Ninja + MSVC, and all tests pass, without OCCT at first.
+
+- [ ] **`CMakePresets.json`** (committed). Two presets:
+  - `windows-release`: Ninja, `RelWithDebInfo`, `build/` (single-config, so the
+    outputs stay at `build\MotionStudio.exe` where the API tests expect them);
+    cache `CMAKE_PREFIX_PATH` from the env var `QTDIR`.
+  - `linux-release`: mirrors `run.sh`.
+
+  Keep presets optional: plain `cmake -B build` must keep working on Linux.
+- [ ] **MSVC flags** in `CMakeLists.txt` under `if(MSVC)`, applied to our
+      targets only (not to open62541, which has its own flags):
+      `/utf-8`, `/bigobj` (at least for the tests), `/permissive-`, `/Zc:__cplusplus`
+      (Qt usually adds the last two), and `/MP` is unnecessary with Ninja.
+      Definitions: `_USE_MATH_DEFINES`, `NOMINMAX`, `WIN32_LEAN_AND_MEAN`,
+      `_CRT_SECURE_NO_WARNINGS`.
+- [ ] **MuJoCo on Windows**:
+  - Default `MUJOCO_ROOT` to `$ENV{USERPROFILE}/mujoco-3.10.0` when `WIN32`
+    (keep `$ENV{HOME}` on Linux; honour the `MUJOCO_ROOT` env var on both, as
+    CLAUDE.md promises).
+  - Imported target: `IMPORTED_LOCATION` = `bin/mujoco.dll`,
+    `IMPORTED_IMPLIB` = `lib/mujoco.lib`.
+  - A `POST_BUILD` step (or `$<TARGET_RUNTIME_DLLS:…>` with CMake ≥ 3.21) that
+    copies `mujoco.dll` next to all three executables.
+  - Linux keeps the `.so` path.
+- [ ] **OCCT find** (prepares Phase 4): prefer `find_package(OpenCASCADE CONFIG QUIET)`
+      (gives targets and `OpenCASCADE_VERSION`), and fall back to today's
+      `find_path`/`find_library` (Debian). Pick the link list by version: ≤ 7.7
+      as today; ≥ 7.8 with `TKDESTEP`/`TKDE`, and verify the names. Linux with
+      7.6.3 must still find it exactly as before.
+- [ ] **App executable**:
+  - `WIN32_EXECUTABLE ON` for `MotionStudio` only. The server and tests stay
+    console programs.
+  - Add `resources/windows/MotionStudio.rc` with the icon and VERSIONINFO.
+  - Make `resources/windows/MotionStudio.ico` from `icon-1024x1024.png`
+    (16, 24, 32, 48, 64, 128, 256 px). Generate it once with Qt, a small script
+    or ImageMagick, and commit the `.ico`.
+- [ ] Build and fix compile errors. Expect:
+  - `M_PI`, `/utf-8` problems.
+  - `min`/`max` macro clashes.
+  - GCC-only extensions: VLAs, `__builtin_*`, designated initializers in the
+    wrong order, `long` being 32-bit on Windows (check `qint64`/`size_t` mixes),
+    implicit `<cstdint>`/`<array>`/`<numeric>` includes that GCC tolerated.
+  - Missing `#include <algorithm>` / `<functional>`.
+
+  Fix each in the portable way; never `#ifdef` a GCC/MSVC difference that a
+  standard include fixes.
+- [ ] The **open62541** FetchContent build with MSVC: it should just work (it
+      picks the `win32` architecture and links `ws2_32`/`iphlpapi` itself). If
+      Python isn't found, pass `-DPython3_EXECUTABLE=`.
+- [ ] Run the tests (`build\MotionStudioTests.exe`). Fix real failures. Some
+      floating-point checks may sit right at their tolerance on MSVC; loosen a
+      tolerance only after confirming the result is right, and say so in the
+      commit.
+- [ ] Check that the Linux build is unchanged (the owner can run `./run.sh` and
+      the tests on Linux; ask them).
+
+Commits, e.g.: "Build with MSVC on Windows", "Find MuJoCo on Windows and copy
+its DLL next to the programs", "Find OpenCASCADE 7.8+ through its CMake
+config", "Windows app icon and version info".
+
+---
+
+## 5. Phase 2: dev loop on Windows
+
+- [ ] `run.ps1` (and a tiny `run.bat` that calls it) next to `run.sh`. It
+      configures with the preset, builds, and runs `build\MotionStudio.exe`
+      with arguments passed through. It puts Qt's `bin` on `PATH` for the
+      session only, so the dev build runs without `windeployqt`.
+- [ ] Optional: a `deploy-dev` CMake target that runs `windeployqt` on `build\`,
+      so the exe starts from Explorer.
+- [ ] README: a **Building on Windows** section (prerequisites from Phase 0,
+      `.\run.ps1`, tests).
+
+---
+
+## 6. Phase 3: Windows runtime fixes
+
+Each item is its own commit. Where the owner must look, give them a click list.
+
+- [ ] **HiDPI viewport.** Use `width() * devicePixelRatioF()` (rounded) for
+      every `glViewport`, every FBO size and every `glReadPixels`/pick buffer.
+      Keep mouse → ray conversion in logical coordinates, consistent with
+      `Camera::ray()`. QPainter overlays stay logical. Check:
+  - the grid and scene fill the whole view at 100/125/150/175/200%;
+  - picking hits what is under the cursor;
+  - the gizmo drag, the ViewCube clicks, Measure and Assemble picks, floor
+    picking (Walk route) and the section view;
+  - the edge buttons' positions;
+  - the `renderImage` export size.
+
+  Linux at scale 1 must look identical.
+- [ ] **Line widths.** Query `GL_ALIASED_LINE_WIDTH_RANGE` once. When wide lines
+      aren't supported, clamp instead of erroring, or draw thick overlays
+      (selected joint, gizmo) as screen-aligned quads. Check with
+      `glGetError()` in a debug build on the laptop's GPU.
+- [ ] **OpenGL context check.** After `initializeGL`, if the context is below
+      3.3 core (old Intel drivers, RDP sessions, VMs), show a clear message
+      instead of a black or crashing viewport. Ship `opengl32sw.dll` (Mesa
+      llvmpipe, deployed by `windeployqt`). Offer a "Use software rendering"
+      choice: QSettings `viewport/softwareGL`, applied at the next start through
+      `Qt::AA_UseSoftwareOpenGL` before `QApplication` is built. Log
+      `GL_RENDERER` in Help › About.
+- [ ] **Discrete GPU** on hybrid laptops. In `src/main.cpp` under `Q_OS_WIN`:
+      `extern "C" { __declspec(dllexport) unsigned long NvOptimusEnablement = 1;
+      __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1; }`.
+- [ ] **Simulation pacing.** Make `SimulationEngine::m_timer` a
+      `Qt::PreciseTimer`. Better still, pace by a `QElapsedTimer`: run as many
+      fixed `kDt` scans as wall time × speed asks for, capped as today
+      (`n < 64`), so 1× is real time whatever the tick jitter. Results must stay
+      deterministic: the scans still use fixed dt. Also `OpcUaClient`'s 10 ms
+      timer. Test: 10 s of simulated time take 10 s ± 2% at 1×.
+- [ ] **Localhost 2-second delay.** When a server binds to localhost, also
+      listen on `::1`: a second `QTcpServer` on `QHostAddress::LocalHostIPv6`
+      (API, Modbus), and for OPC UA check what open62541 binds for `localhost`.
+      Failure of the IPv6 listener must not fail the start (machines without
+      IPv6). This fixes all library versions already published. Test: a client
+      connecting to `localhost` connects in < 100 ms. Optionally also default
+      the libraries to `127.0.0.1` in their next release.
+- [ ] **Port already taken.** Starting a second API / Modbus / OPC UA server on
+      a port in use must fail with a clear message on Windows. Test it with two
+      app instances, and with `motionstudio-server` plus the app. If
+      `QTcpServer` or open62541 shares the port, set `SO_EXCLUSIVEADDRUSE`
+      (via `QAbstractSocket::DontShareAddress` for Qt).
+- [ ] **Windows Firewall.** Binding to "All network interfaces" makes Windows
+      ask the first time. Say so in the server dialogs' hint text (Robot API,
+      Modbus, OPC UA) when `Q_OS_WIN`, and in help `io.md`/`opcua.md`/`api.md`.
+      Fix the "port 502 needs admin on Linux" line: Windows doesn't need it.
+- [ ] **Dark title bar** follows the app theme. Under `Q_OS_WIN`, set
+      `DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE /*20*/, …)` on
+      every top-level window: an application event filter on `QEvent::Show`
+      for windows, plus re-apply on `Theme::notifier()->changed`. Link
+      `dwmapi`. Floating docks and dialogs too.
+- [ ] **Server console.** In `motionstudio-server`'s `main` under `Q_OS_WIN`,
+      `SetConsoleOutputCP(CP_UTF8)`, so `›`/`×` print correctly.
+- [ ] **Paths.** Test projects and STEP files in folders with spaces and
+      non-ASCII names (`C:\Users\Zähid\OneDrive\Dokumente\…`): open/save, Insert
+      Component, Import STEP, CSV takes, video export. Projects saved on Linux
+      must open on Windows and the other way round.
+- [ ] **Window and app identity.**
+  - `SetCurrentProcessExplicitAppUserModelID(L"MotionStudio.MotionStudio")`
+    so pinned taskbar icons group correctly.
+  - The `setDesktopFileName` call is harmless.
+  - Opening a `.mstudio` or `.step` given as `argv[1]` already works
+    (`src/main.cpp`). Check paths with spaces from Explorer.
+- [ ] **Keyboard.** The app uses a custom menu widget (`m_menuBar`). Check that
+      Alt and Alt+letter open menus on Windows, and that Alt+V (Hide/Show) and
+      Alt+W (View menu) don't fight Windows' own shortcuts.
+- [ ] **Fonts and theme.** The bundled Plus Jakarta Sans should render the same
+      (check hinting at 125%). Check the light theme too.
+
+---
+
+## 7. Phase 4: STEP import as a plugin that is loaded at run time
+
+**Why:** today OCCT is linked into the core at compile time, so an app built
+with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
+**optional at run time**:
+- the installer stays small;
+- the app starts without OCCT;
+- the user can install OCCT from inside the app and import immediately,
+  without restarting.
+
+**Design (implement this):**
+
+- [ ] Split `src/import/StepImporter.cpp`:
+  - **Core** (always built): `Part`, `Progress`, `Estimator`, `applyUpAxis`,
+    `addToScene`, `cancelledMessage`, and a backend loader.
+  - **OCCT code** (the `#ifdef OCCT_ENABLED` part: the reader, meshing,
+    Delabella, healing resource, `Indicator`) moves to
+    `src/import/occt/StepOcct.cpp`.
+- [ ] CMake option `MOTIONSTUDIO_STEP_PLUGIN`: **ON by default on Windows, OFF on
+      Linux**.
+  - OFF: `StepOcct.cpp` is compiled into `MotionStudioCore` with OCCT linked,
+    exactly as today. Linux is unchanged.
+  - ON: it becomes a shared library `MotionStudioStep.dll` that links OCCT and
+    Qt Core/Gui (same Qt, same compiler) and exports one C function:
+    ```cpp
+    extern "C" __declspec(dllexport) const MsStepPlugin* msStepPlugin();
+    struct MsStepPlugin {
+        int abi;                       // bump when this struct or Part changes
+        const char* occtVersion;       // OCC_VERSION_COMPLETE it was built with
+        bool (*importFile)(const QString&, StepImporter::Part&, QString&,
+                           const StepImporter::ProgressFn&);
+    };
+    ```
+    Passing Qt/STL types across is fine because the plugin and the app are
+    always built together with the same toolchain and Qt.
+  - The core's `MotionStudioCore` must **not** link OCCT when the plugin is ON.
+    Ship the plugin DLL next to the exe; it is small.
+- [ ] **Loader** (`src/import/StepBackend.{h,cpp}`, core):
+  - `StepBackend::status()` returns `{ state, occtVersion, occtDir, message }`,
+    with states `BuiltIn` (Linux, compiled in), `Ready`, `NotInstalled`,
+    `Broken` (files missing or wrong version) and `NoPlugin` (built without
+    STEP).
+  - `StepBackend::load()` is called on the main thread, once and again after an
+    install.
+  - On Windows: find the OCCT `bin` folder (order below). Then
+    `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS)`,
+    `AddDllDirectory(occtBin)`, and
+    `LoadLibraryExW(<exe dir>\MotionStudioStep.dll, nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_USER_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR)`.
+  - On error 126 (module not found), name which `TK*.dll` is missing by
+    checking the runtime pack's manifest list. On 127 (procedure not found),
+    report "OpenCASCADE version mismatch". Check `abi` and compare `occtVersion`
+    with the installed manifest.
+  - Never crash on a bad install: every failure becomes a `Broken` status with
+    a human message.
+  - `StepImporter::available()` and `importFile()` delegate to the backend.
+    Keep their signatures so `MainWindow`, `ApiScene` and the tests keep
+    working.
+- [ ] **Where OCCT is looked for**, in order:
+  1. QSettings `occt/dir` (chosen by the user: "Use an existing installation").
+  2. `<exe dir>\occt\bin` (bundled by the full installer, §10).
+  3. The per-user components folder
+     `QStandardPaths::writableLocation(AppLocalDataLocation)/components/occt/<version>/bin`
+     (`%LOCALAPPDATA%\MotionStudio\MotionStudio\components\occt\…`; check the
+     exact folder Qt gives), where the in-app installer puts it.
+  4. Dev builds only: the OCCT `bin` folder CMake found
+     (`MS_DEV_OCCT_BIN` compile definition), so `run.ps1` works without
+     installing.
+- [ ] Debug builds: OCCT runtime packs are Release. Mixing debug and release
+      CRTs across the plugin is unsafe. Use `RelWithDebInfo` for development
+      and say so in the README.
+- [ ] Tests: on Windows the STEP test still builds its fixture with `TKPrim`
+      directly (tests may link OCCT). Add a test that `StepBackend` reports
+      `NotInstalled` (not a crash) when pointed at an empty folder, and
+      `Broken` with a missing DLL.
+
+Commits: "Load STEP import from a plugin when OpenCASCADE is optional",
+"Report why STEP import is unavailable", ….
+
+---
+
+## 8. Phase 5: the OCCT runtime pack
+
+The app downloads a **MotionStudio-made zip of exactly the OCCT DLLs the
+plugin needs**, built with the same MSVC toolset and pinned by version and
+SHA-256. Don't use OCCT's official all-in-one Windows bundles. They are
+hundreds of MB with Draw, visualization and third-party DLLs; their toolset may
+not match; and their URLs change between releases.
+
+- [ ] `windows/build-occt.ps1` (new top-level `windows/` folder; `packaging/` is
+      gitignored):
+  - clones OCCT at a **pinned tag** (choose the latest 7.9.x patch and record
+    it in §13; don't jump to an 8.x without asking the owner);
+  - configures with CMake + Ninja + MSVC, `Release`, shared libraries:
+    `BUILD_MODULE_Draw=OFF`, `BUILD_MODULE_Visualization=OFF`,
+    `BUILD_MODULE_ApplicationFramework=ON`, `BUILD_MODULE_DataExchange=ON`,
+    `BUILD_MODULE_ModelingData=ON`, `BUILD_MODULE_ModelingAlgorithms=ON`,
+    `USE_FREETYPE=OFF`, `USE_TBB=OFF`, `USE_FREEIMAGE=OFF`, `USE_RAPIDJSON=OFF`,
+    `USE_DRACO=OFF`, `USE_VTK=OFF`, `USE_TK=OFF`, `BUILD_DOC_Overview=OFF`;
+    if a module needs one of these, enable it and record why;
+  - installs to `windows\occt-install\` (gitignored). That install is **also
+    the dev OCCT** for Phase 1's CMake (`-DOpenCASCADE_DIR=…`), so the plugin
+    and the runtime pack always come from one build (same ABI).
+- [ ] `windows/make-occt-runtime.ps1`:
+  - collects the plugin's DLL closure: start from the `TK*.dll` the plugin
+    imports (`dumpbin /dependents`, recursively), stopping at system and CRT
+    DLLs;
+  - zips `bin\*.dll`, OCCT's `LICENSE_LGPL_21.txt` and `OCCT_LGPL_EXCEPTION.txt`,
+    and a `manifest.json`:
+    ```json
+    { "component": "occt", "version": "7.9.x", "pack": 1, "toolset": "v143",
+      "arch": "x64", "files": [ { "name": "bin/TKernel.dll", "sha256": "…" } ] }
+    ```
+  - output `windows\dist\occt-runtime-<ver>-win64-msvc-p<pack>.zip`, with its
+    size and SHA-256 printed.
+- [ ] **Hosting:**
+  - The zip goes on a GitHub Release of the MotionStudio repo, tag e.g.
+    `occt-runtime-7.9.x-p1`. **You don't upload it.** Prepare it and give the
+    owner exact steps.
+  - The URL, size and SHA-256 are compiled in from one CMake file,
+    `cmake/OcctRuntime.cmake` (`MS_OCCT_RUNTIME_URL`, `_SHA256`, `_SIZE`,
+    `_VERSION`), into a generated header.
+  - QSettings `occt/downloadUrl` can override the URL (mirrors, company
+    networks); the hash check still applies.
+- [ ] Licence: OCCT is LGPL-2.1 with an exception. Dynamic linking and
+      shipping/downloading unmodified DLLs is fine. Ship the licence texts in
+      the pack and show them in the install dialog. Add a line to the README
+      next to the MuJoCo and open62541 credits.
+
+---
+
+## 9. Phase 6 + 7: in-app OCCT install helpers
+
+### 9a. Core: `ComponentManager` (no widgets, `src/io/` or `src/import/`)
+
+Generic, so ffmpeg can reuse it (Phase 9). One component description:
+`{ id, title, version, url, sha256, size, licenceFiles, requiredFiles }`.
+
+- [ ] `detect(id)` returns the same states as `StepBackend` for OCCT. Validate
+      `manifest.json` and that every listed file exists. Hash checking of every
+      DLL is optional: do it only at install time and on **Repair**, not at
+      every start, because it's slow.
+- [ ] `install(id)`:
+  - downloads with `QNetworkAccessManager`, with
+    `QNetworkProxyFactory::setUseSystemConfiguration(true)` (company proxies)
+    and redirects followed (GitHub release assets redirect);
+  - streams to `<components>\occt\.download\<file>.part`;
+  - reports progress (bytes, total, speed, time left);
+  - can be cancelled; resumes with `Range` if the `.part` exists and the server
+    supports it;
+  - verifies SHA-256 (`QCryptographicHash::Sha256`, computed while
+    downloading);
+  - extracts into `<components>\occt\<version>.tmp\`, then renames it to
+    `<version>\` (atomic, so a half-extracted folder never counts as
+    installed);
+  - writes `installed.json` (version, date, source URL);
+  - signals `progress(stage, done, total)`, `finished(ok, message)`.
+
+  Stages: Downloading → Verifying → Extracting → Checking (load the plugin).
+- [ ] **Zip extraction:** Qt has no public zip API. Vendor **miniz** (MIT,
+      single `.c`/`.h`) under `third_party/miniz/` or FetchContent it. Don't
+      shell out to `tar.exe`. Reject entries with `..` or absolute paths (zip
+      slip).
+- [ ] Errors, each with a clear message and the folder it concerns:
+  - no network or DNS failure;
+  - proxy needs authentication;
+  - TLS not available (the `qschannelbackend` TLS plugin wasn't deployed:
+    check in Phase 8);
+  - HTTP 404 (wrong URL: "the download link is out of date");
+  - hash mismatch (delete the file and offer Retry);
+  - disk full;
+  - access denied or file locked (antivirus scanning freshly extracted DLLs:
+    retry the rename a few times with a short delay);
+  - path too long.
+- [ ] `uninstall(id)`: unload first. A loaded DLL can't be deleted on Windows,
+      so if the plugin is loaded, schedule the deletion for the next start
+      (QSettings `components/pendingRemoval`) and say so.
+- [ ] `useExisting(id, dir)`: validate a user folder that holds the OCCT DLLs,
+      of the same version as the plugin (the manifest, or `TKernel.dll`'s file
+      version resource via `GetFileVersionInfoW`). Then store `occt/dir`. Warn
+      clearly if the version differs ("built for 7.9.x, this folder has 7.6.3:
+      STEP import may not load").
+- [ ] Tests (headless):
+  - `ComponentManager` installs from a local `file://` zip made in the test,
+    with its hash;
+  - rejects a bad hash;
+  - rejects zip slip;
+  - reports `NotInstalled`/`Ready`/`Broken` correctly;
+  - extracts atomically (kill midway, then the state is `NotInstalled`).
+
+  No network in tests.
+
+### 9b. UI (`src/ui/StepSupportDialog.{h,cpp}`)
+
+Follow the theme rules: object names and properties, no `setStyleSheet`,
+`Theme::icon` with Lucide SVGs (add any new icon to `resources/icons` and
+`resources.qrc`).
+
+- [ ] **Tools › STEP Import Support…** (and a link from Help › About) opens one
+      dialog that shows the current state:
+  - **Ready**: "STEP import is ready: OpenCASCADE 7.9.x, installed in …"
+    Buttons: [Open folder] [Check files] [Remove].
+  - **Built in** (Linux): "STEP import is built in (OpenCASCADE 7.6.3 from the
+    system)." No buttons.
+  - **Not installed**: one sentence on what OCCT is and why it's needed, the
+    download size, the licence (summary plus a "View licence" link), and the
+    install folder. Buttons: [Download and install] [Use an existing
+    installation…] [Close].
+  - **Installing**: stage label, progress bar (MB of MB, speed, time left),
+    [Cancel]. Closing the dialog cancels; ask to confirm.
+  - **Failed**: the message from 9a, [Retry], [Copy details] (to clipboard),
+    [Use an existing installation…].
+  - **Broken**: what is wrong (missing `TKDESTEP.dll`, version mismatch),
+    [Repair] (reinstall) and [Remove].
+  - **No plugin** (built without STEP): explain it and show nothing else.
+- [ ] **Importing without OCCT.** File › Import STEP…, a `.step` dropped on the
+      window, `MotionStudio.exe part.step` from Explorer, and Insert Component
+      if it ever imports STEP: when `available()` is false, ask
+      *"Importing STEP files needs OpenCASCADE, a free CAD kernel (NN MB
+      download). Download and install it now?"* with
+      [Install and import] [Cancel]. On success **carry on with the same file
+      without restarting**: `StepBackend::load()` again, then
+      `importStepFile(path)`. Replace the old "Install the libocct-*-dev
+      packages and rebuild" box (`MainWindow.cpp:1069`). Keep the Linux wording
+      for Linux builds without OCCT.
+- [ ] **Robot API**:
+  - `scene.import` with no OCCT fails with a new error code `step_unavailable`
+    (message: "STEP import needs OpenCASCADE: install it in MotionStudio under
+    Tools › STEP Import Support").
+  - Add the code to `api/PROTOCOL.md`, `resources/help/api.md` and the three
+    libraries' error docs if they list codes.
+  - `motionstudio-server` uses the same lookup (§7), so an install done in the
+    app works for the server. Add `--occt <dir>` to point it elsewhere, and
+    show the STEP state in `--help`/startup output.
+- [ ] **Help.** Update the help topics that mention STEP import (find them with
+      `grep -ril step resources/help`), and add a short "STEP import support"
+      section there. Help must describe the in-app installer, never a manual
+      download.
+- [ ] Ask the owner to run the full click list (§12, the OCCT part) on the
+      laptop.
+
+---
+
+## 10. Phase 8: packaging and installer
+
+Put everything under `windows/` (committed); outputs go in `windows/dist/`
+(gitignored).
+
+- [ ] `windows/package.ps1`:
+  - builds `RelWithDebInfo` (or `Release`) with the preset;
+  - `cmake --install` into `windows\stage\`;
+  - runs `windeployqt --release --no-translations --compiler-runtime` on
+    `MotionStudio.exe` and `motionstudio-server.exe`;
+  - **makes sure the SVG plugins are deployed** (`iconengines\qsvgicon.dll`,
+    `imageformats\qsvg.dll`, `Qt6Svg.dll`: link `Qt6::Svg` or pass windeployqt
+    the module) and the **TLS backend** (`tls\qschannelbackend.dll`) for the
+    OCCT download, plus `opengl32sw.dll`;
+  - copies `mujoco.dll`, `MotionStudioStep.dll`, and the licence texts (Qt
+    LGPL, MuJoCo Apache-2.0 + its THIRD_PARTY_NOTICES, open62541 MPL-2.0, Plus
+    Jakarta Sans OFL, miniz MIT, OCCT LGPL if bundled, nlohmann MIT).
+
+  Add `install()` rules in CMake so the stage layout comes from CMake, not the
+  script.
+- [ ] **Installer:** Inno Setup (`windows/MotionStudio.iss`), built by
+      `package.ps1` when `iscc` is on PATH.
+  - Per-user install by default: `{localappdata}\Programs\MotionStudio`, no
+    admin needed; an all-users option is fine.
+  - Start menu entry and an optional desktop shortcut.
+  - **`.mstudio` association** (HKCU `Software\Classes`, icon, "Open with",
+    `"%1"` quoted); also "Open with MotionStudio" for `.step/.stp`.
+  - Uninstaller. Ask whether to also remove downloaded components and
+    settings, default **no**.
+  - An optional task **"STEP import support (OpenCASCADE, NN MB)"** that copies
+    the runtime pack's DLLs to `{app}\occt\bin` (location 2 in §7). This is the
+    offline variant; the default installer leaves it out and the app offers the
+    download.
+- [ ] **Portable zip** of the stage folder, too.
+- [ ] VC++ runtime: either app-local CRT DLLs from `--compiler-runtime` or
+      `vc_redist.x64.exe` run by the installer. Test on a clean Windows (a VM
+      or Windows Sandbox) where no VS is installed.
+- [ ] Code signing: not available. Write in the README that SmartScreen will
+      warn ("More info → Run anyway") until the installer is signed.
+- [ ] App version: one place (CMake `project(VERSION)`) feeds `main.cpp`
+      (`setApplicationVersion` is hard-coded `"0.1.0"` today), the `.rc` and the
+      installer.
+
+---
+
+## 11. Phase 9 + 10: optional extras (ask the owner before starting)
+
+- [ ] **ffmpeg as a component.** Reuse `ComponentManager`: an LGPL static
+      `ffmpeg.exe` (pinned build, hash in CMake). The Export Video dialog
+      (`TimelineBar.cpp:117`) offers "Download ffmpeg (NN MB) for MP4 and GIF"
+      instead of "Install ffmpeg". Look in the components folder before
+      `PATH`.
+- [ ] **API libraries on Windows:**
+  - The Python/Kotlin/C++ live tests find `motionstudio-server.exe` (append
+    `.exe` on Windows).
+  - Python's `Popen(..., encoding="utf-8")`.
+  - `api/cpp/tests/run.ps1` next to `run.sh`.
+  - Build and run the C++ library's Winsock branch for the first time.
+  - Run all three suites against the Windows server.
+  - API dialog quick start: `py -m pip install motionstudio-api` and `py
+    example.py` on Windows (`ApiServerDialog.cpp:52`). Kotlin `gradlew.bat`.
+
+  Release work (PyPI, Maven Central) stays with the owner. Never touch the
+  credentials.
+- [ ] **GitHub Actions Windows CI** (`.github/workflows/windows.yml`):
+  - `windows-latest`, MSVC, Qt via `jurplel/install-qt-action`, MuJoCo zip
+    cached, OCCT built once by `build-occt.ps1` and cached;
+  - build, run `MotionStudioTests.exe`, upload the installer as an artifact.
+
+  It runs only after the owner pushes the branch. Don't push it yourself.
+
+---
+
+## 12. Final check (owner's click list)
+
+Run on the laptop, and if possible on a clean Windows (VM or Windows Sandbox)
+with the installed build:
+
+- [ ] Install, start from the Start menu: no console window, icon right,
+      title bar dark in the dark theme and light in the light one.
+- [ ] Display scaling at 100, 125, 150 and 200%: viewport fills its area;
+      picking, gizmo, ViewCube, Measure, Assemble and the section view work.
+- [ ] Open each template (File › Open Template…), press Play. Motion looks
+      real-time at 1× (the robot cell's timings match Linux). Reset.
+- [ ] Physics templates (sensor & gripper cell, part flow) behave as on Linux
+      (MuJoCo loaded: no "kinematic only" notice).
+- [ ] Double-click a `.mstudio` in Explorer: it opens. Save to a OneDrive folder
+      with a non-ASCII name and reopen.
+- [ ] **OCCT**, with none installed:
+  - [ ] File › Import STEP… asks to install. [Install and import] shows
+        progress, then the model imports **without a restart**.
+  - [ ] Tools › STEP Import Support shows Ready with the version and folder.
+  - [ ] [Remove], then importing asks again.
+  - [ ] Pull the network cable mid-download: a clear error and [Retry];
+        resume works.
+  - [ ] Delete one `TK*.dll` by hand: the state is Broken, naming the file;
+        [Repair] fixes it.
+  - [ ] "Use an existing installation…" with a wrong folder gives a clear
+        refusal.
+  - [ ] Drag a `.step` onto the window with nothing installed: the same offer.
+  - [ ] `motionstudio-server` + Python `scene.import` without OCCT returns
+        `step_unavailable`; with it, the import succeeds.
+- [ ] Robot API: Tools › Robot API on, the Python quick start runs from
+      PowerShell; connecting is instant (no 2 s delay).
+- [ ] OPC UA: Tools › OPC UA Server on; Tools › OPC UA Client connects to
+      `opc.tcp://localhost:4840` instantly; watch, write, Play/Pause/Reset; close
+      the app while connected: no crash.
+- [ ] Modbus on port 502 starts without admin rights.
+- [ ] Export video (with the ffmpeg component if done, else PNG frames).
+- [ ] Laptop on battery: the GPU used is the discrete one (Help › About shows
+      `GL_RENDERER`); the app idles quietly (no busy loop when not simulating).
+- [ ] Uninstall: app gone, `.mstudio` association gone; the components folder
+      kept or removed as chosen.
+- [ ] Linux: the owner builds the branch with `./run.sh`; tests pass; STEP
+      import still works with system OCCT.
+
+---
+
+## 13. Versions used (fill in)
+
+| Tool / library | Version |
+|---|---|
+| Windows | |
+| Visual Studio / MSVC toolset | |
+| CMake / Ninja | |
+| Qt | |
+| Python | |
+| MuJoCo | 3.10.0 |
+| OCCT (pinned tag) | |
+| OCCT runtime pack file, size, SHA-256 | |
+| open62541 | 1.4.16 |
+| Inno Setup | |
+
+## 14. Notes and decisions (append as you go)
+
+- 

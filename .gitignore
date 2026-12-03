@@ -17,3 +17,10 @@ __pycache__/
 sorting-station-1.snapshot.24
 dist/
 .build-venv/
+
+# Windows build outputs (see WINDOWS_PORT_PLAN.md)
+windows/dist/
+windows/stage/
+windows/occt-src/
+windows/occt-build/
+windows/occt-install/
