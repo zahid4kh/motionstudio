@@ -1,4 +1,5 @@
 #include "TimelineBar.h"
+#include "VideoExport.h"
 #include "Theme.h"
 #include "io/Ffmpeg.h"
 #include "physics/SimulationEngine.h"
@@ -250,69 +251,33 @@ void TimelineBar::exportRun() {
     }
     if (out.isEmpty()) return;
 
-    // Frame size: even numbers (H.264 needs them)
-    QSize size = resolution->currentData().toSize();
-    if (!size.isValid()) size = viewSize;
-    size = QSize(std::max(2, size.width() & ~1), std::max(2, size.height() & ~1));
-
-    QProcess proc;
-    if (kind != "png") {
-        QStringList args = {"-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
-                            "-s", QString("%1x%2").arg(size.width()).arg(size.height()),
-                            "-r", QString::number(rate), "-i", "-"};
-        if (kind == "mp4")
-            args << ffmpeg::mp4Args(ffmpeg::videoEncoder(ffmpeg::encoderList(ffmpegExe)), size, rate) << out;
-        else
-            args << "-vf" << "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer"
-                 << "-loop" << "0" << out;
-        proc.start(ffmpegExe, args);
-        if (!proc.waitForStarted()) {
-            QMessageBox::warning(this, "Export Video", "Could not start ffmpeg.");
-            return;
-        }
-    }
-
-    const int restore = m_sim->isScrubbing() ? m_sim->viewFrame() : -1;
-    const int count = std::max(1, int(std::floor((t1 - t0) * rate)) + 1);
-    QProgressDialog progress("Rendering frames…", "Cancel", 0, count, this);
+    video::Job job;
+    job.kind = kind;
+    job.out = out;
+    job.fps = rate;
+    job.size = resolution->currentData().toSize();
+    if (!job.size.isValid()) job.size = viewSize;
+    job.fitScene = fitScene;
+    job.from = t0;
+    job.to = t1;
+    QProgressDialog progress("Rendering frames…", "Cancel", 0, 1, this);
     progress.setWindowModality(Qt::WindowModal);
     progress.setMinimumDuration(0);
-    bool cancelled = false;
-    QString error;
-    for (int i = 0; i < count; ++i) {
-        progress.setValue(i);
+    const video::Result r = video::render(m_viewport, m_sim, job, [&](int done, int total) {
+        progress.setMaximum(total);
+        progress.setValue(done);
+        if (done == total) progress.setLabelText("Encoding…");
         QApplication::processEvents();
-        if (progress.wasCanceled()) { cancelled = true; break; }
-        m_sim->seek(rec.frameAt(t0 + double(i) / rate));
-        QImage img = m_viewport->renderImage(size, fitScene);
-        if (img.isNull()) { error = "The viewport could not render a frame of this size."; cancelled = true; break; }
-        if (kind == "png") {
-            img.save(QDir(out).filePath(QString("frame_%1.png").arg(i + 1, 5, 10, QChar('0'))));
-        } else {
-            img = img.convertToFormat(QImage::Format_RGBA8888);
-            for (int y = 0; y < img.height(); ++y)
-                proc.write(reinterpret_cast<const char*>(img.constScanLine(y)), qint64(img.width()) * 4);
-            while (proc.bytesToWrite() > (8 << 20)) proc.waitForBytesWritten(1000);
-        }
-    }
-    progress.setLabelText("Encoding…");
-    QApplication::processEvents();
-    if (kind != "png") {
-        proc.closeWriteChannel();
-        if (cancelled) proc.kill();
-        proc.waitForFinished(-1);
-        if (!cancelled && (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0))
-            error = QString::fromLocal8Bit(proc.readAllStandardError()).trimmed();
-    }
-    progress.setValue(count);
-    if (restore >= 0) m_sim->seek(restore); else m_sim->seekLive();
+        return !progress.wasCanceled();
+    });
+    progress.setValue(progress.maximum());
 
-    if (!error.isEmpty()) {
-        QMessageBox::warning(this, "Export Video", "Export failed:\n\n" + error.left(800));
+    if (!r.error.isEmpty()) {
+        QMessageBox::warning(this, "Export Video", "Export failed:\n\n" + r.error.left(800));
         return;
     }
-    if (cancelled) { emit statusMessage("Export cancelled", false); return; }
-    emit statusMessage(QString("Exported %1 frames (%2 × %3) to %4").arg(count).arg(size.width()).arg(size.height())
+    if (r.cancelled) { emit statusMessage("Export cancelled", false); return; }
+    emit statusMessage(QString("Exported %1 frames (%2 × %3) to %4").arg(r.frames).arg(r.size.width()).arg(r.size.height())
                            .arg(QDir::toNativeSeparators(out)), true);
 }
 

@@ -271,6 +271,7 @@ set(SOURCES
     src/ui/Island.cpp
     src/ui/TimelineBar.cpp
     src/ui/ValueRecorder.cpp
+    src/ui/VideoExport.cpp
     src/ui/ModbusDialog.cpp
     src/ui/OpcUaDialog.cpp
     src/ui/StepSupportDialog.cpp
