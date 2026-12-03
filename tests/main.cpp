@@ -2821,7 +2821,7 @@ TEST(stepImportEstimator) {
 #include <Message_PrinterOStream.hxx>
 
 // An assembly: one 100 × 50 × 20 mm block used twice, and a pin
-static QString writeTestStep(const QString& dir) {
+static QString writeTestStep(const QString& dir, const QStringList& instanceNames = {}) {
     Handle(XCAFApp_Application) app = XCAFApp_Application::GetApplication();
     Handle(TDocStd_Document) doc;
     app->NewDocument("MDTV-XCAF", doc);
@@ -2834,9 +2834,11 @@ static QString writeTestStep(const QString& dir) {
     TDataStd_Name::Set(assy, "Fixture");
     gp_Trsf up; up.SetTranslation(gp_Vec(0, 0, 20));
     gp_Trsf right; right.SetTranslation(gp_Vec(200, 0, 0));
-    tool->AddComponent(assy, block, TopLoc_Location());
-    tool->AddComponent(assy, block, TopLoc_Location(right));
-    tool->AddComponent(assy, pin, TopLoc_Location(up));
+    const TDF_Label comps[] = {tool->AddComponent(assy, block, TopLoc_Location()),
+                               tool->AddComponent(assy, block, TopLoc_Location(right)),
+                               tool->AddComponent(assy, pin, TopLoc_Location(up))};
+    for (int i = 0; i < instanceNames.size() && i < 3; ++i)
+        TDataStd_Name::Set(comps[i], instanceNames[i].toUtf8().constData());
     tool->UpdateAssemblies();
     // The writer prints transfer statistics; keep the test output clean
     Message::DefaultMessenger()->RemovePrinters(STANDARD_TYPE(Message_PrinterOStream));
@@ -2908,6 +2910,19 @@ TEST(stepImportSplitsAPartIntoItsBodies) {
     CHECK(c[2].name == "pin");
 }
 
+// SolidWorks names every instance NAUO<n>: those take the part's name, real instance names stay
+TEST(stepImportNamesGenericInstancesAfterTheirPart) {
+    QTemporaryDir dir;
+    const QString path = writeTestStep(dir.path(), {"NAUO1", "NAUO2", "Pin Left"});
+    StepImporter::Part root;
+    QString error;
+    CHECK(StepImporter::importFile(path, root, error));
+    CHECK(root.children.size() == 3);
+    if (root.children.size() != 3) return;
+    CHECK(root.children[0].name == "Block");
+    CHECK(root.children[1].name == "Block");
+    CHECK(root.children[2].name == "Pin Left");
+}
 TEST(stepImportReportsProgressAndCancels) {
     QTemporaryDir dir;
     const QString path = writeTestStep(dir.path());

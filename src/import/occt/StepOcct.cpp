@@ -7,6 +7,7 @@
 #include <Standard_Version.hxx>
 #include <QMatrix4x4>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -352,9 +353,12 @@ StepImporter::Part processLabel(const TDF_Label& label,
             // A colour on the instance overrides the part's own
             const QColor instance = labelColor(comp, shapeTool, colorTool, false);
             if (instance.isValid()) child.color = instance;
-            // Component label usually carries the instance name; fall back to prototype
+            // Component label usually carries the instance name; fall back to prototype.
+            // SolidWorks writes generic instance ids (NAUO241): the part's name says more.
             QString compName = labelName(comp);
-            if (!compName.isEmpty()) child.name = compName;
+            static const QRegularExpression genericId(QStringLiteral("^NAUO\\d+$"));
+            if (!compName.isEmpty() && !(genericId.match(compName).hasMatch() && !child.name.isEmpty()))
+                child.name = compName;
             if (child.name.isEmpty()) child.name = QString("Part_%1").arg(i);
 
             decomposeLocation(shapeTool->GetLocation(comp), child.position, child.rotationDeg);
