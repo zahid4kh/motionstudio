@@ -39,7 +39,7 @@ QString Take::toCsv() const {
 
 bool Take::save(const QString& path, QString* error) const {
     QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Text) || f.write(toCsv().toUtf8()) < 0 || !f.commit()) {
+    if (!f.open(QIODevice::WriteOnly) || f.write(toCsv().toUtf8()) < 0 || !f.commit()) {
         if (error) *error = f.errorString();
         return false;
     }
