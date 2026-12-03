@@ -597,7 +597,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
       ```
       Output: `windows\dist\occt-runtime-7.9.3-win64-p1.zip`, with its size
       and SHA-256 printed. Expect roughly 95 MB of DLLs, a ~35–45 MB zip.
-- [ ] **Two download sources**, both pinned in `cmake/OcctRuntime.cmake`
+- [x] **Two download sources**, both pinned in `cmake/OcctRuntime.cmake`
       (URL, SHA-256, size; turned into a generated header):
   - **A. MotionStudio runtime pack** (preferred: about 40 MB). Hosted as an
     asset on a GitHub Release of the MotionStudio repo, tag e.g.
@@ -630,11 +630,11 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
 Generic, so ffmpeg can reuse it (Phase 9). One component description:
 `{ id, title, version, url, sha256, size, licenceFiles, requiredFiles }`.
 
-- [ ] `detect(id)` returns the same states as `StepBackend` for OCCT. Validate
+- [x] `detect(id)` returns the same states as `StepBackend` for OCCT. Validate
       `manifest.json` and that every listed file exists. Hash checking of every
       DLL is optional: do it only at install time and on **Repair**, not at
       every start, because it's slow.
-- [ ] `install(id)`:
+- [x] `install(id)`:
   - downloads with `QNetworkAccessManager`, with
     `QNetworkProxyFactory::setUseSystemConfiguration(true)` (company proxies)
     and redirects followed (GitHub release assets redirect);
@@ -651,11 +651,11 @@ Generic, so ffmpeg can reuse it (Phase 9). One component description:
   - signals `progress(stage, done, total)`, `finished(ok, message)`.
 
   Stages: Downloading → Verifying → Extracting → Checking (load the plugin).
-- [ ] **Zip extraction:** Qt has no public zip API. Vendor **miniz** (MIT,
+- [x] **Zip extraction:** Qt has no public zip API. Vendor **miniz** (MIT,
       single `.c`/`.h`) under `third_party/miniz/` or FetchContent it. Don't
       shell out to `tar.exe`. Reject entries with `..` or absolute paths (zip
       slip).
-- [ ] Errors, each with a clear message and the folder it concerns:
+- [x] Errors, each with a clear message and the folder it concerns:
   - no network or DNS failure;
   - proxy needs authentication;
   - TLS not available (the `qschannelbackend` TLS plugin wasn't deployed:
@@ -666,15 +666,15 @@ Generic, so ffmpeg can reuse it (Phase 9). One component description:
   - access denied or file locked (antivirus scanning freshly extracted DLLs:
     retry the rename a few times with a short delay);
   - path too long.
-- [ ] `uninstall(id)`: unload first. A loaded DLL can't be deleted on Windows,
+- [x] `uninstall(id)`: unload first. A loaded DLL can't be deleted on Windows,
       so if the plugin is loaded, schedule the deletion for the next start
       (QSettings `components/pendingRemoval`) and say so.
-- [ ] `useExisting(id, dir)`: validate a user folder that holds the OCCT DLLs,
+- [x] `useExisting(id, dir)`: validate a user folder that holds the OCCT DLLs,
       of the same version as the plugin (the manifest, or `TKernel.dll`'s file
       version resource via `GetFileVersionInfoW`). Then store `occt/dir`. Warn
       clearly if the version differs ("built for 7.9.3, this folder has 7.6.3:
       STEP import may not load").
-- [ ] Tests (headless):
+- [x] Tests (headless):
   - `ComponentManager` installs from a local `file://` zip made in the test,
     with its hash;
   - rejects a bad hash;
@@ -1009,3 +1009,18 @@ with the installed build:
   is uploaded. `cmake/OcctRuntime.cmake` pins both sources and generates
   `build/generated/OcctRuntime.h` (versions, URLs, hashes, sizes, DLL list);
   source A's URL stays empty until the owner publishes the pack.
+- Phase 6 core: `ComponentManager` (`src/io/`, WIN32 only, `MS_COMPONENTS`)
+  is generic; a `Component` lists `Source`s in order (an empty URL is
+  skipped, so source A takes over once its URL is pinned). A source with a
+  `map` is someone else's zip: only mapped entries are unpacked and a
+  `manifest.json` (name, size, sha256) is written for them; one without is a
+  pack whose files are checked against its own manifest. The OCCT definition
+  is `src/import/OcctComponent.{h,cpp}` (`mapOfficialEntry`: runtime DLLs from
+  `win64/vc14/bin` and `3rdparty-*/*/bin[/win64]`, licence texts to
+  `licenses/<lib>/`; `check` = `StepBackend::check`, so a folder that wouldn't
+  load is deleted again; `useExisting` stores `occt/dir` only when Ready).
+  miniz 3.0.2 is fetched as sources only and read/written through QFile
+  callbacks, so Unicode paths work; every entry is checked for zip slip before
+  anything is written. Speed and time left are left to the dialog (it has
+  `progress(stage, done, total)` and a clock). Hashes of every file are
+  checked at install only; `detect` only checks that the files exist.

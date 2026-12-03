@@ -145,6 +145,26 @@ if(MOTIONSTUDIO_OPCUA)
     message(STATUS "OPC UA server enabled (open62541 v1.4.16)")
 endif()
 
+# Windows: the in-app installer for optional components (OpenCASCADE for STEP
+# import) unpacks zips with miniz, fetched like open62541
+if(WIN32)
+    # Only its sources: its own CMakeLists asks for a CMake older than 3.5
+    FetchContent_Declare(
+        miniz
+        GIT_REPOSITORY https://github.com/richgel999/miniz.git
+        GIT_TAG        3.0.2
+        GIT_SHALLOW    TRUE
+        SOURCE_SUBDIR  no-cmake
+    )
+    FetchContent_MakeAvailable(miniz)
+    file(WRITE "${CMAKE_BINARY_DIR}/generated/miniz/miniz_export.h" "#pragma once\n#define MINIZ_EXPORT\n")
+    add_library(miniz STATIC
+        "${miniz_SOURCE_DIR}/miniz.c" "${miniz_SOURCE_DIR}/miniz_tdef.c"
+        "${miniz_SOURCE_DIR}/miniz_tinfl.c" "${miniz_SOURCE_DIR}/miniz_zip.c")
+    target_include_directories(miniz PUBLIC "${miniz_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/generated/miniz")
+    target_compile_definitions(miniz PUBLIC MINIZ_NO_ZLIB_COMPATIBLE_NAMES _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # Everything that does not need widgets or OpenGL: scene, automation,
 # physics, file I/O. The app and the (optional) tests link it.
 add_library(MotionStudioCore STATIC
@@ -188,6 +208,10 @@ motionstudio_target_options(MotionStudioCore)
 target_link_libraries(MotionStudioCore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Xml Qt6::Concurrent)
 if(WIN32)
     target_link_libraries(MotionStudioCore PUBLIC ws2_32 iphlpapi)   # TcpListen.cpp: exclusive sockets, listener table
+    # In-app installer for optional components (OpenCASCADE)
+    target_sources(MotionStudioCore PRIVATE src/io/ComponentManager.cpp src/import/OcctComponent.cpp)
+    target_link_libraries(MotionStudioCore PRIVATE miniz)
+    target_compile_definitions(MotionStudioCore PUBLIC MS_COMPONENTS)
 endif()
 
 if(MUJOCO_FOUND)
@@ -301,6 +325,9 @@ option(MOTIONSTUDIO_TESTS "Build the core regression tests" OFF)
 if(MOTIONSTUDIO_TESTS)
     add_executable(MotionStudioTests tests/main.cpp)
     target_link_libraries(MotionStudioTests PRIVATE MotionStudioCore)
+    if(WIN32)
+        target_link_libraries(MotionStudioTests PRIVATE miniz)   # writes the components tests' zips
+    endif()
     motionstudio_target_options(MotionStudioTests)
     motionstudio_runtime_dlls(MotionStudioTests)
     target_compile_definitions(MotionStudioTests PRIVATE MS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")

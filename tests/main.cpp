@@ -29,6 +29,18 @@
 #include "io/RobotFormats.h"
 #include "import/StepImporter.h"
 #include "import/StepBackend.h"
+#ifdef MS_COMPONENTS
+#include "io/ComponentManager.h"
+#include "import/OcctComponent.h"
+#include <OcctRuntime.h>
+#include <QCryptographicHash>
+#include <QEventLoop>
+#include <QSettings>
+#include <QJsonObject>
+#include <QTimer>
+#include <QUrl>
+#include <miniz.h>
+#endif
 #include "robot/RobotBuilder.h"
 #include "robot/RobotAnalysis.h"
 #include "robot/HumanoidBuilder.h"
@@ -3064,6 +3076,213 @@ TEST(stepBackendSaysWhyItCantLoad) {
     CHECK(ready.state == State::Ready);
     CHECK(ready.occtVersion == StepBackend::requiredOcctVersion());
     CHECK(StepImporter::available());
+}
+#endif
+
+// ── Optional components installed from inside the app ────────────────────────
+
+#ifdef MS_COMPONENTS
+namespace {
+// A zip of name → content, written with miniz
+bool writeZip(const QString& path, const std::vector<std::pair<QString, QByteArray>>& entries) {
+    mz_zip_archive zip{};
+    if (!mz_zip_writer_init_heap(&zip, 0, 0)) return false;
+    for (const auto& [name, data] : entries)
+        if (!mz_zip_writer_add_mem(&zip, name.toUtf8().constData(), data.constData(), size_t(data.size()), MZ_DEFAULT_COMPRESSION))
+            return false;
+    void* buf = nullptr;
+    size_t size = 0;
+    const bool ok = mz_zip_writer_finalize_heap_archive(&zip, &buf, &size);
+    QFile f(path);
+    const bool written = ok && f.open(QIODevice::WriteOnly) && f.write(static_cast<const char*>(buf), qint64(size)) == qint64(size);
+    mz_zip_writer_end(&zip);
+    return written;
+}
+QString sha(const QByteArray& b) { return QString::fromLatin1(QCryptographicHash::hash(b, QCryptographicHash::Sha256).toHex()); }
+// Installs and waits; returns ok and the message
+std::pair<bool, QString> installAndWait(ComponentManager& m, const QString& id) {
+    std::pair<bool, QString> result{false, "timed out"};
+    QEventLoop loop;
+    auto c = QObject::connect(&m, &ComponentManager::finished, &loop, [&](bool ok, const QString& msg) {
+        result = {ok, msg};
+        loop.quit();
+    });
+    QTimer::singleShot(20000, &loop, &QEventLoop::quit);
+    if (m.install(id)) loop.exec();
+    QObject::disconnect(c);
+    return result;
+}
+} // namespace
+
+TEST(componentsMapTheOfficialOcctZip) {
+    using occtcomponent::mapOfficialEntry;
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/win64/vc14/bin/TKernel.dll") == "bin/TKernel.dll");
+    CHECK(mapOfficialEntry("3rdparty-vc14-64/tbb-2021.13.0-x64/bin/tbb12.dll") == "bin/tbb12.dll");
+    CHECK(mapOfficialEntry("3rdparty-vc14-64/jemalloc-vc14-64/bin/win64/jemalloc.dll") == "bin/jemalloc.dll");
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/win64/vc14/bin/TKOpenGl.dll").isEmpty());   // not needed
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/win64/vc14/bind/TKernel.dll").isEmpty());   // debug build
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/win64/vc14/lib/TKernel.lib").isEmpty());
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/LICENSE_LGPL_21.txt") == "licenses/opencascade/LICENSE_LGPL_21.txt");
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/OCCT_LGPL_EXCEPTION.txt") == "licenses/opencascade/OCCT_LGPL_EXCEPTION.txt");
+    CHECK(mapOfficialEntry("3rdparty-vc14-64/freetype-2.13.3-x64/LICENSE.TXT") == "licenses/freetype-2.13.3-x64/LICENSE.TXT");
+    CHECK(mapOfficialEntry("3rdparty-vc14-64/freeimage-3.18.0-x64/license-fi.txt") == "licenses/freeimage-3.18.0-x64/license-fi.txt");
+    CHECK(mapOfficialEntry("opencascade-7.9.3-vc14-64/samples/README.txt").isEmpty());
+    const ComponentManager::Component c = occtcomponent::make();
+    CHECK(c.id == "occt" && c.version == occtruntime::kVersion);
+    CHECK(!c.sources.isEmpty() && c.sources.last().sha256.size() == 64);
+    CHECK(c.requiredFiles.contains("bin/TKernel.dll") && c.requiredFiles.contains("bin/TKDESTEP.dll"));
+
+#ifdef MS_TEST_OCCT_BIN
+    // "Use an existing installation…" stores only a folder that works
+    QSettings settings("MotionStudio", "MotionStudio");
+    const QVariant before = settings.value("occt/dir");
+    settings.setValue("occt/dir", "unchanged");
+    QTemporaryDir empty;
+    CHECK(occtcomponent::useExisting(empty.path()).state == StepBackend::State::NotInstalled);
+    CHECK(QSettings("MotionStudio", "MotionStudio").value("occt/dir").toString() == "unchanged");
+    const QString bin = QStringLiteral(MS_TEST_OCCT_BIN);
+    CHECK(occtcomponent::useExisting(QDir::toNativeSeparators(bin)).state == StepBackend::State::Ready);
+    CHECK(QSettings("MotionStudio", "MotionStudio").value("occt/dir").toString() == QDir::fromNativeSeparators(bin));
+    if (before.isValid()) settings.setValue("occt/dir", before);
+    else settings.remove("occt/dir");
+#endif
+}
+
+TEST(componentsInstallVerifiedAndWhole) {
+    QTemporaryDir tmp;
+    const QString root = tmp.filePath("components");
+    ComponentManager m;
+    m.setRoot(root);
+
+    // Zip slip: an entry leaving the folder installs nothing at all
+    const QString slip = tmp.filePath("slip.zip");
+    CHECK(writeZip(slip, {{"ok.txt", "fine"}, {"../evil.txt", "bad"}}));
+    const QString slipErr = components::unzip(slip, tmp.filePath("out"), {});
+    CHECK(slipErr.contains("unsafe path"));
+    CHECK(!QFileInfo::exists(tmp.filePath("evil.txt")) && !QFileInfo::exists(tmp.filePath("out/ok.txt")));
+    CHECK(!components::unzip(slip, tmp.filePath("out2"), [](const QString& e) { return e == "../evil.txt" ? QString("../x") : e; }).isEmpty());
+    CHECK(components::unzip(slip, tmp.filePath("out3"), [](const QString& e) { return e == "ok.txt" ? e : QString(); }).isEmpty());
+    CHECK(QFileInfo::exists(tmp.filePath("out3/ok.txt")) && QDir(tmp.filePath("out3")).count() == 3);   // . .. ok.txt
+
+    // A pack in the component's own layout
+    const QByteArray dll = "not really a dll";
+    QJsonObject manifest{{"version", "1.0"},
+                         {"files", QJsonArray{QJsonObject{{"name", "bin/a.dll"}, {"sha256", sha(dll)}}}}};
+    const QString pack = tmp.filePath("dl/pack-1.0.zip");
+    QDir().mkpath(tmp.filePath("dl"));
+    CHECK(writeZip(pack, {{"manifest.json", QJsonDocument(manifest).toJson()}, {"bin/a.dll", dll}}));
+    QFile pf(pack);
+    CHECK(pf.open(QIODevice::ReadOnly));
+    const QString packSha = sha(pf.readAll());
+    pf.close();
+
+    ComponentManager::Component c;
+    c.id = "thing";
+    c.title = "Thing";
+    c.version = "1.0";
+    c.requiredFiles = {"bin/a.dll"};
+    ComponentManager::Source s;
+    s.url = QUrl::fromLocalFile(pack).toString();
+    s.sha256 = QString(64, '0');   // wrong first
+    c.sources = {ComponentManager::Source{}, s};   // a source without a url is skipped
+    m.add(c);
+    CHECK(m.detect("thing").state == ComponentManager::State::NotInstalled);
+    CHECK(m.sourceFor("thing") && m.sourceFor("thing")->url == s.url);
+
+    // A damaged download: deleted, nothing installed
+    auto [badOk, badMsg] = installAndWait(m, "thing");
+    CHECK(!badOk && badMsg.contains("SHA-256"));
+    CHECK(!QFileInfo::exists(m.versionDir("thing")) && !QFileInfo::exists(m.versionDir("thing") + ".tmp"));
+    CHECK(QFileInfo::exists(pack));   // a file:// source is left alone
+    CHECK(!m.busy());
+
+    // A half-extracted folder left by a crash doesn't count, and doesn't get in the way
+    QDir().mkpath(m.versionDir("thing") + ".tmp/bin");
+    CHECK(m.detect("thing").state == ComponentManager::State::NotInstalled);
+
+    c.sources = {s};
+    c.sources[0].sha256 = packSha;
+    int checked = 0;
+    c.check = [&checked](const QString& dir) { ++checked; return QFileInfo::exists(dir + "/bin/a.dll") ? QString() : QString("no a.dll"); };
+    m.add(c);
+    QList<ComponentManager::Stage> stages;
+    QObject::connect(&m, &ComponentManager::progress, [&stages](ComponentManager::Stage st, qint64, qint64) {
+        if (stages.isEmpty() || stages.last() != st) stages << st;
+    });
+    auto [ok, msg] = installAndWait(m, "thing");
+    CHECK(ok);
+    CHECK(checked == 1);
+    CHECK(stages.contains(ComponentManager::Stage::Downloading) && stages.contains(ComponentManager::Stage::Extracting)
+          && stages.last() == ComponentManager::Stage::Checking);
+    const ComponentManager::Status st = m.detect("thing");
+    CHECK(st.state == ComponentManager::State::Installed);
+    CHECK(QFileInfo::exists(m.versionDir("thing") + "/installed.json"));
+    CHECK(!QFileInfo::exists(m.versionDir("thing") + ".tmp"));
+    CHECK(QDir(root + "/thing/.download").entryList(QDir::Files).isEmpty());   // the copy is gone
+
+    // A file gone missing: Broken, and it says which
+    CHECK(QFile::remove(m.versionDir("thing") + "/bin/a.dll"));
+    const ComponentManager::Status br = m.detect("thing");
+    CHECK(br.state == ComponentManager::State::Broken && br.message.contains("a.dll"));
+
+    // Repair = install again over it
+    auto [ok2, msg2] = installAndWait(m, "thing");
+    CHECK(ok2 && m.detect("thing").state == ComponentManager::State::Installed);
+
+    // A pack whose file doesn't match its manifest
+    manifest["files"] = QJsonArray{QJsonObject{{"name", "bin/a.dll"}, {"sha256", sha("something else")}}};
+    const QString badPack = tmp.filePath("dl/bad.zip");
+    CHECK(writeZip(badPack, {{"manifest.json", QJsonDocument(manifest).toJson()}, {"bin/a.dll", dll}}));
+    QFile bf(badPack);
+    CHECK(bf.open(QIODevice::ReadOnly));
+    c.sources[0] = {QUrl::fromLocalFile(badPack).toString(), sha(bf.readAll()), 0, {}};
+    bf.close();
+    c.id = "other";
+    m.add(c);
+    auto [ok3, msg3] = installAndWait(m, "other");
+    CHECK(!ok3 && msg3.contains("damaged"));
+    CHECK(m.detect("other").state == ComponentManager::State::NotInstalled);
+
+    // Someone else's zip, mapped: a manifest is written for what was taken
+    const QString vendor = tmp.filePath("dl/vendor.zip");
+    CHECK(writeZip(vendor, {{"vendor-1.0/bin/a.dll", dll}, {"vendor-1.0/bin/unused.dll", "x"}, {"vendor-1.0/LICENSE.txt", "MIT"}}));
+    QFile vf(vendor);
+    CHECK(vf.open(QIODevice::ReadOnly));
+    c.sources[0] = {QUrl::fromLocalFile(vendor).toString(), sha(vf.readAll()), 0, [](const QString& e) {
+        if (e.endsWith("/a.dll")) return QString("bin/a.dll");
+        if (e.endsWith("LICENSE.txt")) return QString("licenses/LICENSE.txt");
+        return QString();
+    }};
+    vf.close();
+    c.id = "vendor";
+    m.add(c);
+    auto [ok4, msg4] = installAndWait(m, "vendor");
+    CHECK(ok4);
+    CHECK(m.detect("vendor").state == ComponentManager::State::Installed);
+    CHECK(!QFileInfo::exists(m.versionDir("vendor") + "/bin/unused.dll"));
+    QFile mf(m.versionDir("vendor") + "/manifest.json");
+    CHECK(mf.open(QIODevice::ReadOnly));
+    CHECK(QJsonDocument::fromJson(mf.readAll()).object().value("files").toArray().size() == 2);
+
+    // A component that doesn't work after unpacking isn't left installed
+    c.id = "fails";
+    c.check = [](const QString&) { return QString("TKernel.dll is the wrong version"); };
+    m.add(c);
+    auto [ok5, msg5] = installAndWait(m, "fails");
+    CHECK(!ok5 && msg5.contains("wrong version"));
+    CHECK(!QFileInfo::exists(m.versionDir("fails")));
+
+    // Uninstall
+    CHECK(m.uninstall("thing").contains("removed"));
+    CHECK(m.detect("thing").state == ComponentManager::State::NotInstalled);
+
+    // A link that is gone
+    c.id = "gone";
+    c.check = {};
+    c.sources[0].url = QUrl::fromLocalFile(tmp.filePath("dl/missing.zip")).toString();
+    m.add(c);
+    auto [ok6, msg6] = installAndWait(m, "gone");
+    CHECK(!ok6 && !msg6.isEmpty());
 }
 #endif
 
