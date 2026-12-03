@@ -1,5 +1,5 @@
 #include "ModbusServer.h"
-#include "LocalListen.h"
+#include "TcpListen.h"
 #include "../scene/SceneGraph.h"
 #include "../physics/SimulationEngine.h"
 #include <QTcpServer>
@@ -133,8 +133,7 @@ int ModbusServer::assignAddresses(SceneGraph& scene) {
 bool ModbusServer::start(quint16 port, const QHostAddress& address) {
     stop();
     m_server = new QTcpServer(this);
-    if (!m_server->listen(address, port)) {
-        m_error = m_server->errorString();
+    if (!tcplisten::listen(m_server, address, port, &m_error)) {
         delete m_server;
         m_server = nullptr;
         return false;
@@ -143,7 +142,7 @@ bool ModbusServer::start(quint16 port, const QHostAddress& address) {
     m_requests = 0;
     m_holdingImage.clear();
     connect(m_server, &QTcpServer::newConnection, this, &ModbusServer::onNewConnection);
-    m_server6 = locallisten::ipv6Twin(this, address, m_server->serverPort());
+    m_server6 = tcplisten::ipv6Twin(this, address, m_server->serverPort());
     if (m_server6) connect(m_server6, &QTcpServer::newConnection, this, &ModbusServer::onNewConnection);
     return true;
 }

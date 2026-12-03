@@ -152,6 +152,7 @@ add_library(MotionStudioCore STATIC
     src/serialization/ProjectSerializer.cpp
     src/import/StepImporter.cpp
     src/io/ModbusServer.cpp
+    src/io/TcpListen.cpp
     src/io/OpcUaServer.cpp
     src/io/OpcUaClient.cpp
     src/io/ApiServer.cpp
@@ -166,6 +167,9 @@ add_library(MotionStudioCore STATIC
 target_include_directories(MotionStudioCore PUBLIC src)
 motionstudio_target_options(MotionStudioCore)
 target_link_libraries(MotionStudioCore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Xml Qt6::Concurrent)
+if(WIN32)
+    target_link_libraries(MotionStudioCore PUBLIC ws2_32 iphlpapi)   # TcpListen.cpp: exclusive sockets, listener table
+endif()
 
 if(MUJOCO_FOUND)
     target_link_libraries(MotionStudioCore PUBLIC mujoco)

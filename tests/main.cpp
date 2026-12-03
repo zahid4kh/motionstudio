@@ -3308,6 +3308,31 @@ TEST(serversOnLocalhostAnswerAtOnce) {
     CHECK(modbusMs >= 0 && modbusMs < 500);
 }
 
+TEST(serversRefuseATakenPort) {
+    // A second server on a port in use fails with a message, whichever of
+    // the two listens on this computer only and which on every interface
+    // (Windows would let both bind unless the port is taken exclusively)
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    const QHostAddress local(QHostAddress::LocalHost), any(QHostAddress::Any);
+    for (const auto& [first, second] : {std::pair{local, local}, std::pair{local, any}, std::pair{any, local}}) {
+        ApiServer a(&g, &sim), b(&g, &sim);
+        CHECK(a.start(0, first));
+        const bool started = b.start(a.port(), second);
+        if (started) std::printf("  %s then %s: both listen on %d\n", qPrintable(first.toString()),
+                                 qPrintable(second.toString()), int(a.port()));
+        CHECK(!started && !b.lastError().isEmpty());
+        ModbusServer m(&g, &sim);
+        CHECK(!m.start(a.port(), second) && !m.lastError().isEmpty());
+    }
+#ifdef OPCUA_ENABLED
+    ApiServer a(&g, &sim);
+    CHECK(a.start(0, local));
+    OpcUaServer ua(&g, &sim);
+    CHECK(!ua.start(a.port(), any) && ua.lastError().contains(QString::number(a.port())));
+#endif
+}
+
 TEST(apiServerAnswersOverTcp) {
     SceneGraph g;
     const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));

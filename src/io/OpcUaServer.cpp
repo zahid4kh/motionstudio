@@ -2,6 +2,7 @@
 #include "../automation/AutomationEngine.h"
 #include "../physics/SimulationEngine.h"
 #include "../scene/SceneGraph.h"
+#include "TcpListen.h"
 #include <QTcpServer>
 #include <QTimer>
 #include <QtGlobal>
@@ -275,11 +276,18 @@ bool OpcUaServer::start(quint16 port, const QHostAddress& address) {
     m_startError.clear();
 
     // open62541 listens with SO_REUSEPORT, so a second server on a taken port
-    // would start and share it; a plain listener fails there, so try one first
+    // would start and share it; a plain listener fails there (an exclusive
+    // one on Windows, which also notices a server on another interface), so
+    // try one first
+    if (port != 0 && tcplisten::portHasListener(port)) {   // Windows: on any address
+        m_error = QString("Port %1: The bound address is already in use").arg(port);
+        return false;
+    }
     {
         QTcpServer probe;
-        if (!probe.listen(address, port)) {
-            m_error = QString("Port %1: %2").arg(port).arg(probe.errorString());
+        QString why;
+        if (!tcplisten::listen(&probe, address, port, &why)) {
+            m_error = QString("Port %1: %2").arg(port).arg(why);
             return false;
         }
     }

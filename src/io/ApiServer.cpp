@@ -1,5 +1,5 @@
 #include "ApiServer.h"
-#include "LocalListen.h"
+#include "TcpListen.h"
 #include "ApiCommon.h"
 #include "../automation/Kinematics.h"
 #include "../physics/SimulationEngine.h"
@@ -204,8 +204,7 @@ std::vector<ApiServer::Robot> ApiServer::findRobots(const SceneGraph& g) {
 bool ApiServer::start(quint16 port, const QHostAddress& address) {
     stop();
     m_server = new QTcpServer(this);
-    if (!m_server->listen(address, port)) {
-        m_error = m_server->errorString();
+    if (!tcplisten::listen(m_server, address, port, &m_error)) {
         delete m_server;
         m_server = nullptr;
         return false;
@@ -213,7 +212,7 @@ bool ApiServer::start(quint16 port, const QHostAddress& address) {
     m_error.clear();
     m_requests = 0;
     connect(m_server, &QTcpServer::newConnection, this, &ApiServer::onNewConnection);
-    m_server6 = locallisten::ipv6Twin(this, address, m_server->serverPort());
+    m_server6 = tcplisten::ipv6Twin(this, address, m_server->serverPort());
     if (m_server6) connect(m_server6, &QTcpServer::newConnection, this, &ApiServer::onNewConnection);
     return true;
 }

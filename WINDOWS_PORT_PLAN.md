@@ -378,7 +378,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       IPv6). This fixes all library versions already published. Test: a client
       connecting to `localhost` connects in < 100 ms. Optionally also default
       the libraries to `127.0.0.1` in their next release.
-- [ ] **Port already taken.** Starting a second API / Modbus / OPC UA server on
+- [x] **Port already taken.** Starting a second API / Modbus / OPC UA server on
       a port in use must fail with a clear message on Windows. Test it with two
       app instances, and with `motionstudio-server` plus the app. If
       `QTcpServer` or open62541 shares the port, set `SO_EXCLUSIVEADDRUSE`
@@ -914,3 +914,15 @@ with the installed build:
   with the `::1` twin listener (`src/io/LocalListen.h`) the API and Modbus take
   ~11 ms. open62541 already binds every address `localhost` resolves to, so
   OPC UA needed nothing (14 ms).
+- Port sharing on Windows: two servers on 127.0.0.1 failed correctly, but
+  127.0.0.1 + "every interface" on one port both started (Windows allows a
+  specific and a wildcard bind together). `src/io/TcpListen.cpp` now makes the
+  API/Modbus listening sockets natively with `SO_EXCLUSIVEADDRUSE` and hands
+  them to `QTcpServer::setSocketDescriptor`. open62541 binds with
+  `SO_REUSEADDR`, which an exclusive probe can't see past, so `OpcUaServer::start`
+  also checks the TCP listener table (`GetTcpTable`/`GetTcp6Table`). All six
+  API/OPC UA combinations of two `motionstudio-server`s now refuse with a
+  message; restarting at once on the same port still works. Linux paths are
+  unchanged (plain `QTcpServer::listen`; `portHasListener` is false there).
+- This laptop's Autodesk Identity Manager listens on 5885 and 5886: don't
+  use those ports in tests.
