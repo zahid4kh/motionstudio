@@ -265,7 +265,7 @@ These need the MotionStudio app; `motionstudio-server` answers them with `not_av
 | `selection.set` | `object` (null: none) | `{object}` |
 | `edit.undo` / `edit.redo` | `steps?` (default 1) | `{undo, redo, unsaved, file, undone / redone}` |
 | `edit.history` | — | `{undo, redo, unsaved, file}` |
-| `app.panel` | `panel?` (`hierarchy`, `properties`, `automation`, `opcuaClient`), `visible?` | `{hierarchy, properties, automation, opcuaClient}`: which are open |
+| `app.panel` | `panel?` (`hierarchy`, `properties`, `automation`, `opcuaClient`, `agents`), `visible?` | `{hierarchy, properties, automation, opcuaClient, agents}`: which are open |
 | `video.export` | `path`, `format?` (`mp4`, `gif`, `png` = a folder of frames; default from the extension), `fps?`, `width?`, `height?` (default 1920 × 1080), `fit?` (default true), `from?`, `to?` (s) | `{path, format, frames, width, height, fps}` |
 
 - Screenshots and videos leave out the selection, hover and gizmo. Camera changes jump without animating, so a screenshot right after shows them.

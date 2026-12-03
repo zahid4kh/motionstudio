@@ -383,4 +383,8 @@ endif()
 option(MOTIONSTUDIO_MCP "Build motionstudio-mcp, the Model Context Protocol server for AI agents" ON)
 if(MOTIONSTUDIO_MCP)
     add_subdirectory(mcp)
+    # Tools › AI Agents: the HTTP endpoint inside the app and its panel
+    target_sources(MotionStudio PRIVATE src/ui/McpPanel.cpp)
+    target_link_libraries(MotionStudio PRIVATE MotionStudioMcpLocal)
+    target_compile_definitions(MotionStudio PRIVATE MS_MCP)
 endif()

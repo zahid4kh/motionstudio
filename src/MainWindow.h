@@ -84,6 +84,8 @@ private:
     void updateOpcUaLabel();
     void openRobotApi();
     void openStepSupport();
+    void openAgents();          // Tools › AI Agents (MCP)
+    void updateMcpLabel();
     // The robot API's app-only methods: view, undo, panels, video (MainWindowApi.cpp)
     void registerApiMethods();
     void updateApiLabel();
@@ -123,6 +125,9 @@ private:
     QDockWidget*      m_propertiesDock = nullptr;
     QDockWidget*      m_automationDock = nullptr;
     QDockWidget*      m_opcuaClientDock = nullptr;
+    QDockWidget*      m_agentsDock = nullptr;      // Tools › AI Agents
+    class QObject*    m_mcpHost = nullptr;         // mcp::AppHost (with MS_MCP)
+    QLabel*           m_mcpLabel = nullptr;
 
     // The menu bar lives in a custom menu widget (with the toolbar island),
     // so QMainWindow::menuBar() must not be used — it would replace that widget.

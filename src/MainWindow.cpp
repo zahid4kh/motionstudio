@@ -27,6 +27,10 @@
 #include "robot/HumanoidBuilder.h"
 #include "robot/RobotBuilder.h"
 #include "ui/HelpDialog.h"
+#ifdef MS_MCP
+#include "ui/McpPanel.h"
+#include "src/AppHost.h"
+#endif
 #include "ui/Island.h"
 #include "ui/Theme.h"
 #include <QApplication>
@@ -365,11 +369,42 @@ void MainWindow::buildToolsMenu() {
         ->setToolTip("Let a PLC, an HMI or any OPC UA client read and write the model's signals");
     tools->addAction(Theme::icon("radio"), "OPC UA &Client", this, &MainWindow::openOpcUaClient)
         ->setToolTip("Connect to an OPC UA server (this app's or a PLC's), watch and write its values");
+#ifdef MS_MCP
+    tools->addAction(Theme::icon("bot"), "AI A&gents (MCP)", this, &MainWindow::openAgents)
+        ->setToolTip("Let AI agents (Claude, Cursor, VS Code, Codex …) build, run and inspect models through MCP");
+#endif
     tools->addAction(Theme::icon("square-terminal"), "Robot &API (Python, C++, Kotlin)…", this, &MainWindow::openRobotApi)
         ->setToolTip("Control robots and stations from your own programs");
     tools->addSeparator();
     tools->addAction(Theme::icon("package"), "&STEP Import Support…", this, &MainWindow::openStepSupport)
         ->setToolTip("Install OpenCASCADE, which STEP import needs, or see where it comes from");
+}
+
+// Tools › AI Agents: a dock on the right, made the first time
+void MainWindow::openAgents() {
+#ifdef MS_MCP
+    if (!m_agentsDock) {
+        auto* panel = new McpPanel(static_cast<mcp::AppHost*>(m_mcpHost), m_api, this);
+        connect(panel, &McpPanel::statusChanged, this, &MainWindow::updateMcpLabel);
+        m_agentsDock = makeDock("AI Agents", "bot", panel, Qt::RightDockWidgetArea);
+        m_agentsDock->setObjectName("agentsDock");
+        m_agentsDock->setMinimumWidth(320);
+        if (m_propertiesDock->isHidden()) resizeDocks({m_agentsDock}, {400}, Qt::Horizontal);
+    }
+    m_agentsDock->show();
+    m_agentsDock->raise();
+#endif
+}
+
+void MainWindow::updateMcpLabel() {
+#ifdef MS_MCP
+    auto* host = static_cast<mcp::AppHost*>(m_mcpHost);
+    if (!host || !host->isListening()) { if (m_mcpLabel) m_mcpLabel->hide(); return; }
+    const int n = host->sessionCount();
+    m_mcpLabel->setText(n ? QString("MCP :%1 · %2 agent%3").arg(host->port()).arg(n).arg(n == 1 ? "" : "s")
+                          : QString("MCP :%1").arg(host->port()));
+    m_mcpLabel->show();
+#endif
 }
 
 void MainWindow::openStepSupport() {
@@ -895,6 +930,20 @@ void MainWindow::buildStatusBar() {
     connect(m_api, &ApiServer::clientsChanged, this, &MainWindow::updateApiLabel);
     connect(m_api, &ApiServer::statusMessage, this, [this](const QString& text){ showStatus(text); });
     registerApiMethods();
+#ifdef MS_MCP
+    m_mcpLabel = new QLabel;
+    m_mcpLabel->setToolTip("AI agents can connect to this app over MCP (Tools › AI Agents)");
+    m_mcpLabel->hide();
+    statusBar()->addPermanentWidget(m_mcpLabel);
+    auto* host = new mcp::AppHost(m_api, this);
+    m_mcpHost = host;
+    McpPanel::restore(host);
+    connect(host, &mcp::AppHost::sessionsChanged, this, &MainWindow::updateMcpLabel);
+    connect(host, &mcp::AppHost::sessionStarted, this, [this](const QString& name) {
+        showStatus(QString("An AI agent connected%1").arg(name.isEmpty() ? QString() : " (" + name + ")"));
+    });
+    updateMcpLabel();
+#endif
     // Programs that build scenes: they never throw away unsaved work unasked
     m_api->setUnsavedCheck([this]{ return m_dirty; });
     connect(m_api, &ApiServer::projectReplaced, this, [this](const QString& path){

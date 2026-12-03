@@ -798,8 +798,8 @@ std::vector<Tool> viewTools() {
             .title("Undo history").desc("How many steps can be undone and redone, whether there are unsaved changes, and the file."),
         T("app_panel", "app.panel").set("view").idempotent()
             .title("Show or hide a panel")
-            .desc("Shows or hides the app's hierarchy, properties, automation or OPC UA client panel; without arguments, which are open.")
-            .arg("panel", str("", {"hierarchy", "properties", "automation", "opcuaClient"}))
+            .desc("Shows or hides the app's hierarchy, properties, automation, OPC UA client or AI agents panel; without arguments, which are open.")
+            .arg("panel", str("", {"hierarchy", "properties", "automation", "opcuaClient", "agents"}))
             .arg("visible", boolean("Show (default) or hide.")),
         T("video_export", "video.export").set("view").timeout(1800)
             .title("Export a video of the run")

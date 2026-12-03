@@ -213,16 +213,20 @@ void MainWindow::registerApiMethods() {
     add("app.panel", [this](const QJsonObject& p, Call&) -> QJsonValue {
         const std::vector<std::pair<QString, QDockWidget*>> docks = {
             {"hierarchy", m_hierarchyDock}, {"properties", m_propertiesDock}, {"automation", m_automationDock},
-            {"opcuaClient", m_opcuaClientDock}};
+            {"opcuaClient", m_opcuaClientDock}, {"agents", m_agentsDock}};
         if (given(p, "panel")) {
             const QString want = text(p, "panel");
             QDockWidget* dock = nullptr;
             bool known = false;
             for (const auto& [name, d] : docks) if (name.compare(want, Qt::CaseInsensitive) == 0) { dock = d; known = true; }
-            if (!known) fail("bad_request", "\"panel\" is hierarchy, properties, automation or opcuaClient");
+            if (!known) fail("bad_request", "\"panel\" is hierarchy, properties, automation, opcuaClient or agents");
             if (!dock && want.compare("opcuaClient", Qt::CaseInsensitive) == 0) {
                 openOpcUaClient();
                 dock = m_opcuaClientDock;
+            }
+            if (!dock && want.compare("agents", Qt::CaseInsensitive) == 0) {
+                openAgents();
+                dock = m_agentsDock;
             }
             if (dock && given(p, "visible")) {
                 dock->setVisible(flag(p, "visible", true));
