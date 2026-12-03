@@ -370,7 +370,7 @@ bool OpcUaServer::start(quint16 port, const QHostAddress& address) {
     m_timer = new QTimer(this);
     m_timer->setTimerType(Qt::PreciseTimer);
     connect(m_timer, &QTimer::timeout, this, &OpcUaServer::iterate);
-    m_timer->start(5);
+    m_timer->start(kIdleIterateMs);
     return true;
 }
 
@@ -396,6 +396,8 @@ void OpcUaServer::iterate() {
     const int n = int(UA_Server_getStatistics(m_server).ss.currentSessionCount);
     if (n != m_sessions) {
         m_sessions = n;
+        // Fast while a client is connected; without one, a slower poll keeps the app idle
+        m_timer->setInterval(n > 0 ? kActiveIterateMs : kIdleIterateMs);
         emit sessionsChanged(n);
     }
 }

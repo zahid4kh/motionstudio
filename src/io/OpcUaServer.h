@@ -41,6 +41,8 @@ class OpcUaServer : public QObject {
     Q_OBJECT
 public:
     static constexpr quint16 kDefaultPort = 4840;
+    static constexpr int kActiveIterateMs = 5;    // network poll while a client is connected
+    static constexpr int kIdleIterateMs = 50;     // and while none is (keeps an idle app quiet)
     static constexpr const char* kNamespaceUri = "urn:motionstudio";
 
     struct Node {
