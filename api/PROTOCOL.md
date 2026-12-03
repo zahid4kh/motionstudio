@@ -152,7 +152,7 @@ Details:
 |---|---|---|
 | `take.start` | `robot`, `rate?` (samples per second; 0 or absent: every scan) | `{take, robot, columns}` |
 | `take.status` | `take` | `{take, robot, frames, duration}` |
-| `take.stop` | `take` | `{take, robot, rate, columns, rows}` |
+| `take.stop` | `take`, `keep?` (keep it as a clip with this name), `replace?` | `{take, robot, rate, columns, rows, kept?}` |
 | `robot.play` | `robot`, `columns`, `rows`, `relative?`, `speed?`, `place?`, `wait?` | a motion (see Motions) |
 
 Details:
@@ -175,6 +175,41 @@ Details:
 | `motion.status` | `motion` | `{motion, state, progress, code?, error?}` |
 | `motion.wait` | `motion`, `timeout?` | the status once it is done; an error if it failed, was cancelled or timed out |
 | `motion.cancel` | `motion` | the status (the joints brake and hold) |
+
+### Robot and humanoid builders, analysis
+
+| Method | Params | Result |
+|---|---|---|
+| `robot.presets` | — | `[{name, description, kind, axes, tool}]` |
+| `robot.specDefs` | `kind?` (`articulated`, `scara`, `palletizer`) or `preset?` | `{kind, spec, dimensions, axes, styles, tools, schemes, kinds}` |
+| `robot.build` | `preset?`, `spec?`, `name?`, `parent?`, `position?`, `frame?` | `{object, robot, actuators, tools, signals, poses, sequences, spec}` |
+| `humanoid.presets` | — | `[{name, description, base, height, actuators}]` |
+| `humanoid.specDefs` | `preset?`, `base?` | `{spec, dimensions, joints, bases, hands, styles, schemes}` |
+| `humanoid.build` | `preset?`, `spec?`, `name?`, `height?` (mm), `demo?` (default false), `parent?`, `position?`, `frame?` | as `robot.build` |
+| `robot.analyze` | `robot`, `tool?`, `samples?` (500 … 100000, default 8000) | `{robot, tool, axes, samples, reach, height, volume, sweep, base, now}` |
+
+- **A spec** is what the Robot Builder or Humanoid Builder dialog sets. `spec` is laid over the preset (or the default), so give only what changes. Unknown keys and values out of range are errors.
+  - **Robots:** `kind`, `name`, `prefix` (actuators are `<prefix>1…N`), `dims` (`{key or symbol: mm}`, see `dimensions`), `axes` (by index: `{min, max, speed, accel, home}` in degrees, or mm for sliding axes), `style`, `tool` (a key from `tools`), `scheme` (index or name), `linkScale`, `toolScale` (0.3 … 3). A SCARA's J3 range is its stroke `S`.
+  - **Humanoids:** `name`, `base` (`legs`, `pedestal`), `hand` (`mitten`, `gripper`, `fingers`), `style`, `scheme`, `bulk` (0.5 … 2), `demo`, `dims` (mm), `joints` (`{key: {enabled, min, max, home, speed, accel}}`, degrees; keys from `joints`, sided ones apply to both sides). `height` scales the whole body.
+- A built machine stands at the parent's origin (or `position`). The reply names its actuators (renamed when taken), tools, and the signals, poses and sequences it added (a Home pose, gripper signals, with `demo` the humanoid's poses and looping demo sequence).
+- **robot.analyze** samples the robot's joint ranges: `reach` (mm from the base axis, min/max), `height` (mm, min/max), `volume` (m³), `sweep` (degrees the base turns), per axis its range, speed, the time for a 90° (100 mm) move and DH parameters `{a, alpha, d}` (mm, degrees), and for the current pose `now`: `tcp`, `reach`, `dexterity` (smallest / largest singular value of the Jacobian, 0 = singular), `manipulability` and warnings.
+
+### Motion clips
+
+Clips are recorded motions kept in the project (the Motions tab): a take's columns and rows. Learned motions are models trained on clips.
+
+| Method | Params | Result |
+|---|---|---|
+| `clip.add` | `name`, `robot?`, `columns` + `rows` or `csv`, `rate?`, `replace?` | the clip `{name, kind, robot, duration, frames, columns, unknownColumns?}` |
+| `clip.import` | `path` (CSV), `name?`, `robot?`, `replace?` | the clip |
+| `clip.get` | `name`, `rows?`, and for a learned motion `clip?`, `blendClip?`, `blend?`, `duration?`, `rate?` | the clip; with `rows`, its `columns` and `rows` |
+| `clip.export` | `name`, `path`, and for a learned motion the same as `clip.get` | `{path, frames, duration}` |
+| `clip.generate` | `model`, `clip?`, `blendClip?`, `blend?` (0 … 1), `duration?` (s), `rate?`, `name?`, `robot?` | a new recorded clip from a learned motion |
+| `clip.train` | `motions` (clip names) or `robot` (all its clips), `name?`, `quality?` (`quick`, `standard`, `thorough`), `epochs?` | the learned motion `{name, kind: "learned", robot, clips, joints}`, when training is done |
+
+- Without `robot`, a clip belongs to the robot its CSV names, else the one whose actuators fit its columns best. Columns that aren't the robot's actuators are listed in `unknownColumns`.
+- `automation.list` lists clips and learned motions under `motions`; `automation.remove` removes them; the Play Motion operation plays them.
+- Training runs in the background; the reply comes when it is done (seconds to minutes).
 
 ### Signals
 

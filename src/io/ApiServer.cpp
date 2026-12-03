@@ -395,6 +395,19 @@ const std::map<QString, ApiServer::Handler>& ApiServer::handlers() {
         {"take.start",        &ApiServer::takeStart},
         {"take.stop",         &ApiServer::takeStop},
         {"take.status",       &ApiServer::takeStatus},
+        {"robot.presets",     &ApiServer::robotPresets},
+        {"robot.specDefs",    &ApiServer::robotSpecDefs},
+        {"robot.build",       &ApiServer::robotBuild},
+        {"robot.analyze",     &ApiServer::robotAnalyze},
+        {"humanoid.presets",  &ApiServer::humanoidPresets},
+        {"humanoid.specDefs", &ApiServer::humanoidSpecDefs},
+        {"humanoid.build",    &ApiServer::humanoidBuild},
+        {"clip.add",        &ApiServer::motionAdd},
+        {"clip.import",     &ApiServer::motionImport},
+        {"clip.get",        &ApiServer::motionGet},
+        {"clip.export",     &ApiServer::motionExport},
+        {"clip.generate",   &ApiServer::motionGenerate},
+        {"clip.train",      &ApiServer::motionTrain},
         {"scene.new",         &ApiServer::sceneNew},
         {"scene.open",        &ApiServer::sceneOpen},
         {"scene.save",        &ApiServer::sceneSave},
@@ -1219,6 +1232,15 @@ QJsonValue ApiServer::takeStop(const QJsonObject& p, Call&) {
         rows.append(a);
     }
     QJsonObject o{{"take", id}, {"robot", t.robot}, {"rate", round6(t.rate)}, {"columns", cols}, {"rows", rows}};
+    // Kept as a motion clip in the project too
+    if (given(p, "keep")) {
+        QJsonObject q{{"name", text(p, "keep")}, {"replace", flag(p, "replace", false)},
+                      {"robot", pathOf(*m_scene, it->second.recorder->root())}};
+        take::Take copy = t;
+        m_takes.erase(it);
+        o["kept"] = addClip(q, std::move(copy), "Motion");
+        return o;
+    }
     m_takes.erase(it);
     return o;
 }

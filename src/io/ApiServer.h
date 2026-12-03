@@ -276,6 +276,25 @@ private:
     QJsonValue  templateOpen(const QJsonObject& p, Call& c);
     QJsonValue  componentInsert(const QJsonObject& p, Call& c);
     // A walk request for the robot in `p` with the gait options in `p`
+    // Builders, analysis and motion clips (ApiRobots.cpp)
+    QJsonObject placeBuilt(SceneGraph& built, const QJsonObject& p);
+    int         motionParam(const QJsonObject& p, const QString& key) const;
+    int         robotForTake(const QJsonObject& p, const take::Take& t) const;
+    QJsonObject addClip(const QJsonObject& p, take::Take t, const QString& fallbackName);
+    QJsonValue  robotPresets(const QJsonObject& p, Call& c);
+    QJsonValue  robotSpecDefs(const QJsonObject& p, Call& c);
+    QJsonValue  robotBuild(const QJsonObject& p, Call& c);
+    QJsonValue  humanoidPresets(const QJsonObject& p, Call& c);
+    QJsonValue  humanoidSpecDefs(const QJsonObject& p, Call& c);
+    QJsonValue  humanoidBuild(const QJsonObject& p, Call& c);
+    QJsonValue  robotAnalyze(const QJsonObject& p, Call& c);
+    QJsonValue  motionAdd(const QJsonObject& p, Call& c);
+    QJsonValue  motionImport(const QJsonObject& p, Call& c);
+    QJsonValue  motionGet(const QJsonObject& p, Call& c);
+    QJsonValue  motionExport(const QJsonObject& p, Call& c);
+    QJsonValue  motionGenerate(const QJsonObject& p, Call& c);
+    QJsonValue  motionTrain(const QJsonObject& p, Call& c);
+
     AutomationEngine::WalkRequest walkRequest(const QJsonObject& p, const Robot& r) const;
     QJsonValue submitWalk(const QJsonObject& p, Call& c, AutomationEngine::WalkRequest w, const QString& label);
 

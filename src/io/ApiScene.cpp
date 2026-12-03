@@ -1163,6 +1163,8 @@ QJsonValue ApiServer::automationRemove(const QJsonObject& p, Call&) {
     if (what.isEmpty())
         for (const auto& [id, s] : m_scene->allMotions()) if (s.name == name) { what = "motion"; m_scene->removeMotion(id); break; }
     if (what.isEmpty())
+        for (const auto& [id, s] : m_scene->allLearned()) if (s.name == name) { what = "motion"; m_scene->removeLearned(id); break; }
+    if (what.isEmpty())
         fail("not_found", QString("there is no signal, sensor, sequence, source, sink, pose or motion \"%1\"").arg(name));
     m_scene->notifyAutomationChanged();
     return QJsonObject{{"removed", what}};

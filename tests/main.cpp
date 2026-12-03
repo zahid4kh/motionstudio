@@ -3896,6 +3896,90 @@ TEST(apiServerEditsDefinitionsMatesAndMore) {
     CHECK(r.value("template").toString() == "6-Axis Robot Cell" && r.value("objects").toInt() > 10);
 }
 
+TEST(apiServerBuildsRobotsAnalyzesAndKeepsMotions) {
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer server(&g, &sim);
+    PeerClient c(server);
+    auto ok = [](const QJsonObject& r) { if (r.contains("error")) std::printf("  %s\n", qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact))); return r.contains("result"); };
+
+    // Presets and what a spec holds
+    const QJsonArray robots = c.call("robot.presets").value("result").toArray();
+    CHECK(robots.size() == int(robot::presets().size()));
+    QJsonObject r = result(c.call("robot.specDefs", {{"kind", "scara"}}));
+    CHECK(r.value("axes").toArray().size() == 4 && r.value("axes").toArray()[2].toObject().value("unit").toString() == "mm");
+    CHECK(!r.value("dimensions").toArray().isEmpty() && !r.value("tools").toArray().isEmpty());
+    CHECK(c.call("humanoid.presets").value("result").toArray().size() == int(humanoid::presets().size()));
+    r = result(c.call("humanoid.specDefs", {{"base", "pedestal"}}));
+    CHECK(r.value("spec").toObject().value("base").toString() == "pedestal" && !r.value("joints").toArray().isEmpty());
+
+    // A 6-axis robot from a preset, changed and placed
+    r = result(c.call("robot.build", {{"preset", "6-axis"}, {"name", "Arm"},
+                                      {"spec", QJsonObject{{"tool", "suctionCup"}, {"prefix", "R"},
+                                                           {"axes", QJsonArray{QJsonObject{{"min", -90}, {"max", 90}}}}}},
+                                      {"position", QJsonObject{{"x", 1000}}}}));
+    CHECK(r.value("robot").toString() == "Arm" && r.value("actuators").toArray().size() == 6);
+    CHECK(r.value("actuators").toArray()[0].toString() == "R1" && !r.value("tools").toArray().isEmpty());
+    CHECK(r.value("spec").toObject().value("tool").toString() == "suctionCup");
+    CHECK_NEAR(r.value("spec").toObject().value("axes").toArray()[0].toObject().value("max").toDouble(), 90, 1e-6);
+    CHECK_NEAR(r.value("object").toObject().value("world").toObject().value("x").toDouble(), 1000, 0.01);
+    CHECK(!r.value("poses").toArray().isEmpty());
+    CHECK(errorCode(c.call("robot.build", {{"preset", "nope"}})) == "not_found");
+    CHECK(errorCode(c.call("robot.build", {{"spec", QJsonObject{{"dims", QJsonObject{{"a2", 1e6}}}}}})) == "bad_request");
+    CHECK(errorCode(c.call("robot.build", {{"spec", QJsonObject{{"tool", "spoon"}}}})) == "bad_request");
+
+    // A SCARA's sliding axis is in mm; its range is the stroke S
+    r = result(c.call("robot.build", {{"spec", QJsonObject{{"kind", "scara"}, {"name", "Scara"}, {"prefix", "S"},
+                                                           {"dims", QJsonObject{{"S", 150}}}}},
+                                      {"position", QJsonObject{{"x", -1000}}}}));
+    CHECK_NEAR(r.value("spec").toObject().value("axes").toArray()[2].toObject().value("max").toDouble(), 150, 1e-6);
+
+    // Analysis
+    r = result(c.call("robot.analyze", {{"robot", "Arm"}, {"samples", 2000}}));
+    CHECK(r.value("axes").toArray().size() == 6 && r.value("reach").toObject().value("max").toDouble() > 300);
+    CHECK(r.value("volume").toDouble() > 0 && r.value("now").toObject().contains("dexterity"));
+
+    // A humanoid, without its demo sequence unless asked
+    r = result(c.call("humanoid.build", {{"preset", "Full-size"}, {"name", "Hugo"}, {"height", 1600},
+                                         {"position", QJsonObject{{"z", 2000}}}}));
+    CHECK(r.value("robot").toString() == "Hugo" && r.value("sequences").toArray().isEmpty());
+    CHECK_NEAR(r.value("spec").toObject().value("height").toDouble(), 1600, 2);
+    CHECK(errorCode(c.call("humanoid.build", {{"spec", QJsonObject{{"joints", QJsonObject{{"Tail", QJsonObject{}}}}}}})) == "bad_request");
+
+    // Motion clips: add from rows, read, export, import
+    CHECK(ok(c.call("clip.add", {{"name", "Nod"}, {"robot", "Arm"}, {"columns", QJsonArray{"t", "R2", "R3"}},
+                                   {"rows", QJsonArray{QJsonArray{0, 0, 0}, QJsonArray{0.5, 10, -10}, QJsonArray{1, 0, 0}}}})));
+    r = result(c.call("clip.get", {{"name", "Nod"}, {"rows", true}}));
+    CHECK(r.value("kind").toString() == "recorded" && r.value("rows").toArray().size() == 3 && r.value("robot").toString() == "Arm");
+    CHECK(errorCode(c.call("clip.add", {{"name", "Nod"}, {"robot", "Arm"}, {"csv", "t,R2\n0,0\n1,5\n"}})) == "exists");
+    QTemporaryDir dir;
+    r = result(c.call("clip.export", {{"name", "Nod"}, {"path", dir.filePath("nod")}}));
+    CHECK(r.value("frames").toInt() == 3 && QFileInfo::exists(dir.filePath("nod.csv")));
+    r = result(c.call("clip.import", {{"path", dir.filePath("nod.csv")}, {"name", "Nod again"}}));
+    CHECK(r.value("robot").toString() == "Arm" && r.value("frames").toInt() == 3);
+    r = result(c.call("clip.add", {{"name", "Wiggle"}, {"csv", "t,R1,Bogus\n0,0,0\n1,20,0\n"}}));
+    CHECK(r.value("robot").toString() == "Arm" && r.value("unknownColumns").toArray().size() == 1);
+
+    // Train a model on the arm's motions, then make a clip from it
+    r = c.call("clip.train", {{"motions", QJsonArray{"Nod", "Nod again"}}, {"name", "Arm moves"}, {"epochs", 30}}, 120000);
+    if (r.contains("error")) std::printf("  %s\n", qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact)));
+    r = r.value("result").toObject();
+    CHECK(r.value("kind").toString() == "learned" && r.value("clips").toArray().size() == 2);
+    CHECK(errorCode(c.call("clip.train", {{"robot", "Arm"}})) == "bad_request");   // Wiggle has other joints
+    r = result(c.call("clip.generate", {{"model", "Arm moves"}, {"clip", "Nod"}, {"duration", 2}, {"name", "Slow nod"}}));
+    CHECK(r.value("kind").toString() == "recorded" && r.value("robot").toString() == "Arm");
+    CHECK_NEAR(r.value("duration").toDouble(), 2, 0.05);
+    CHECK(ok(c.call("automation.remove", {{"name", "Arm moves"}})));
+    CHECK(errorCode(c.call("clip.get", {{"name", "Arm moves"}})) == "not_found");
+
+    // A take kept as a clip when it stops
+    const int take = result(c.call("take.start", {{"robot", "Arm"}})).value("take").toInt();
+    CHECK(ok(c.call("robot.moveJoints", {{"robot", "Arm"}, {"joints", QJsonObject{{"R1", 20}}}})));
+    r = result(c.call("take.stop", {{"take", take}, {"keep", "Turn"}}));
+    CHECK(r.value("kept").toObject().value("name").toString() == "Turn" && r.value("rows").toArray().size() > 5);
+    CHECK(ok(c.call("sim.reset")));
+}
+
 TEST(apiServerAnswersOverTcp) {
     SceneGraph g;
     const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));
