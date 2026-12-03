@@ -1,0 +1,18 @@
+# Line endings: text files are stored with LF; Windows checkouts may get
+# CRLF, except where a tool needs a fixed ending.
+* text=auto
+*.sh      text eol=lf
+gradlew   text eol=lf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.ps1     text eol=crlf
+# Project files and CAD data are never converted
+*.mstudio -text
+*.step    -text
+*.stp     -text
+*.stl     -text
+# Binary assets
+*.png  binary
+*.ico  binary
+*.ttf  binary
+*.jar  binary
