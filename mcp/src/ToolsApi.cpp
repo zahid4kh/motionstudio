@@ -327,6 +327,97 @@ std::vector<Tool> automationTools() {
     };
 }
 
+std::vector<Tool> readTools() {
+    return {
+        T("automation_list", "automation.list").set("automation").readOnly()
+            .title("Every automation definition")
+            .desc("The full definitions of signals (kind, type, initial value, expression, Modbus address), sensors (type, mount, "
+                  "ray or zone, what they detect, problems), poses (joint values, taught on a part), sequences (every operation), "
+                  "part sources and sinks, and motions. Filter with kind.")
+            .arg("kind", str("Only one kind.", {"signals", "sensors", "poses", "sequences", "sources", "sinks", "motions"})),
+        T("automation_get", "automation.get").set("automation").readOnly()
+            .title("One automation definition")
+            .desc("The definition of a signal, sensor, sequence, pose, source, sink, motion or actuator by name; `is` says which.")
+            .arg("name", str("Its name."), true),
+        T("expr_check", "expr.check").set("automation").readOnly()
+            .title("Check an expression")
+            .desc("Compiles an expression (or, with assignments: true, an action list like \"Count = Count + 1; Busy = true\") "
+                  "against the scene's symbols, before you put it in a sequence, binding or derived signal: {ok, error?, identifiers}.")
+            .arg("text", str("The expression or actions."), true)
+            .arg("assignments", boolean("It is an action list (name = expression; …), as in onStart/onFinish.")),
+        T("expr_symbols", "expr.symbols").set("automation").readOnly()
+            .title("Symbols for expressions")
+            .desc("Every name an expression can use: signals, actuator slots (J1.pos, J1.moving, J1.target …), sequence slots "
+                  "(Cell.running, Cell.cycles …), source and sink counts, sensor position slots, with kind, type, writable and help. "
+                  "Filter with a wildcard name (\"J1.*\").")
+            .arg("name", str("Wildcard filter, e.g. \"*.pos\".")),
+        T("expr_functions", "expr.functions").set("automation").readOnly()
+            .title("Expression functions")
+            .desc("The functions and operators the expression language has (trig in degrees, rising/falling edges …)."),
+        T("expr_eval", "expr.eval").set("automation").readOnly()
+            .title("Evaluate an expression now")
+            .desc("Evaluates an expression on the running automation (after sim_play or sim_step): {value, time}.")
+            .arg("text", kExpr, true),
+        T("sequence_status", "sequence.status").set("simulation").readOnly()
+            .title("Sequence status")
+            .desc("A sequence's live state while simulating: state, cycles, last cycle time (s), the critical path of the last "
+                  "cycle (the operations that set its length) and each operation's state (waiting/running/done), why it waits "
+                  "(detail), start/end times and progress. Use it to see where a cycle is stuck or what to speed up.")
+            .arg("name", str("Sequence name."), true),
+        T("runtime_status", "runtime.status").set("simulation").readOnly()
+            .title("What is happening now")
+            .desc("While simulating: the operations running now, runtime warnings (unreachable targets …), parts held by grippers, "
+                  "actuators moving, source and sink counts, and every sequence's state, cycles and last cycle time."),
+        T("sensor_read", "sensor.read").set("simulation").readOnly()
+            .title("Read a sensor")
+            .desc("What a sensor sees in the scene right now (also while stopped): active, the object it detects, the distance "
+                  "(mm, ray sensors) and the part's pose (position sensors, mm/degrees in the sensor's frame).")
+            .arg("name", str("Sensor name."), true),
+        T("sim_step", "sim.step").set("simulation")
+            .title("Step the simulation")
+            .desc("Runs exactly `count` scans (16 ms each) and pauses: to watch logic step by step. Starts the simulation if needed.")
+            .arg("count", integer("Scans to run (default 1, at most 10000).")),
+        T("timeline_info", "timeline.info").set("simulation").readOnly()
+            .title("Recording")
+            .desc("Every scan since Play is recorded until Reset: {frames, duration (s), frame and time on display, scrubbing}."),
+        T("timeline_seek", "timeline.seek").set("simulation")
+            .title("Scrub the recording")
+            .desc("Shows a recorded moment in the scene (pauses the simulation): by time (s) or frame; live: true goes back to "
+                  "the latest scan.")
+            .arg("time", num("Seconds since Play.")).arg("frame", integer("Frame number."))
+            .arg("live", boolean("Back to the latest scan.")),
+        T("timeline_values", "timeline.values").set("simulation").readOnly()
+            .title("Signal history")
+            .desc("The recorded values of symbols over time (a signal trace): {times, values: {name: [..]}}. Sampled evenly to "
+                  "maxPoints, or every `step` seconds.")
+            .arg("names", array("Symbols: signals, J1.pos, Cell.running …", str("A symbol name.")), true)
+            .arg("from", num("Start, s.")).arg("to", num("End, s."))
+            .arg("step", num("Seconds between samples."))
+            .arg("maxPoints", integer("At most this many samples (default 500).")),
+        T("interference_enable", "interference.enable").set("simulation").idempotent()
+            .title("Collision check")
+            .desc("Turns the interference check between moving parts on or off (it starts with the next Play/Step from reset). "
+                  "Parts already touching at the start are taken as assembled that way.")
+            .arg("on", boolean("On (default true).")),
+        T("interference_events", "interference.events").set("simulation").readOnly()
+            .title("Collisions found")
+            .desc("Collisions the check found: pairs of objects with start/end times, and which collide now."),
+        T("template_list", "template.list").set("project").readOnly()
+            .title("Starter projects")
+            .desc("The templates MotionStudio ships with (working automation examples): {id, name, description}."),
+        T("component_list", "component.list").set("project").readOnly()
+            .title("Component library")
+            .desc("Ready-made components (grippers, conveyors, sensors, turntables …) that can be inserted into a scene."),
+        T("help_topics", "help.topics").set("project").readOnly()
+            .title("Help topics")
+            .desc("The topics of MotionStudio's built-in guide (the same as Help › F1)."),
+        T("help_get", "help.get").set("project").readOnly()
+            .title("Read a help topic")
+            .desc("A topic of the built-in guide as Markdown: how features work, operation types, expressions, recipes.")
+            .arg("topic", str("Topic id from help_topics (\"sequences\", \"expressions\", \"recipes\" …)."), true),
+    };
+}
+
 std::vector<Tool> simulationTools() {
     return {
         T("sim_state", "sim.state").set("simulation").readOnly()
@@ -536,7 +627,7 @@ const QStringList& methodsWithoutTool() {
 
 std::vector<Tool> apiTools() {
     std::vector<Tool> all;
-    for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), simulationTools(),
+    for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), readTools(), simulationTools(),
                        robotTools(), walkingTools(), motionTools()})
         for (Tool& t : group) all.push_back(std::move(t));
     return all;

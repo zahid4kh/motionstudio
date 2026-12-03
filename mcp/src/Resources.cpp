@@ -53,6 +53,26 @@ void addStandardResources(McpServer& server) {
     server.addResource({"motionstudio://scene/robots", "robots", "Robots in the scene",
                         "Every machine with actuated joints, its joints and tools.",
                         "application/json", viaApi("scene.robots")});
+    server.addResource({"motionstudio://automation", "automation", "Automation definitions",
+                        "Every signal, sensor, pose, sequence, source, sink and motion, in full.",
+                        "application/json", viaApi("automation.list")});
+    server.addResource({"motionstudio://templates", "templates", "Starter projects",
+                        "The templates MotionStudio ships with.", "application/json", viaApi("template.list")});
+    server.addResource({"motionstudio://components", "components", "Component library",
+                        "Components that can be inserted into a scene.", "application/json", viaApi("component.list")});
+    server.addResource({"motionstudio://help", "help", "Guide topics",
+                        "The topics of MotionStudio's built-in guide; read one as motionstudio://help/<id>.",
+                        "application/json", viaApi("help.topics")});
+    server.addResourceTemplate({"motionstudio://help/{topic}", "help-topic", "A guide topic",
+                                "A topic of MotionStudio's built-in guide, as Markdown.", "text/markdown", "motionstudio://help/",
+                                [](McpServer* s, const QString& rest, std::function<void(const QString&)> done,
+                                   std::function<void(const QString&)> fail) {
+                                    if (!s->backend()) return fail("no MotionStudio connection");
+                                    s->backend()->call("help.get", {{"topic", rest}}, [done, fail](const QJsonObject& r) {
+                                        if (r.contains("error")) return fail(r.value("error").toObject().value("message").toString());
+                                        done(r.value("result").toObject().value("markdown").toString());
+                                    });
+                                }});
     server.addResourceTemplate({"motionstudio://object/{id}", "object", "An object",
                                 "One object (object_get) by its id.", "application/json", "motionstudio://object/",
                                 [](McpServer* s, const QString& rest, std::function<void(const QString&)> done,
