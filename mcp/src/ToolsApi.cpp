@@ -2,6 +2,9 @@
 // Arguments are the method's params; descriptions say what the agent needs:
 // units, frames, what to call before and after.
 #include "Tools.h"
+#include "McpServer.h"
+#include <QJsonArray>
+#include <QJsonDocument>
 
 namespace mcp {
 
@@ -730,6 +733,86 @@ std::vector<Tool> motionTools() {
     };
 }
 
+std::vector<Tool> viewTools() {
+    const QJsonObject size = integer("Pixels; give width or height (the other follows the viewport's shape) or both.");
+    return {
+        T("view_screenshot", "view.screenshot").set("view").readOnly()
+            .title("Look at the 3D view")
+            .desc("A picture of the app's 3D view (what the user sees, without selection highlights), at most 1280 wide unless asked: "
+                  "use it to check what you built or moved. Set the camera first with view_preset, view_fit or view_camera. "
+                  "Needs the app window (not a headless engine).")
+            .arg("width", size).arg("height", size)
+            .arg("fit", boolean("Frame the whole scene instead of the current view."))
+            .arg("path", str("Also save the PNG here (absolute path); then the picture is only returned with inline: true."))
+            .arg("inline", boolean("Return the picture as well when saving it."))
+            .run([](std::shared_ptr<ToolCall> c) {
+                c->api("view.screenshot", c->args, [c](const QJsonObject& r) {
+                    if (r.contains("error")) return c->failApi(r.value("error").toObject());
+                    QJsonObject o = r.value("result").toObject();
+                    QJsonArray content;
+                    if (o.contains("data"))
+                        content.append(QJsonObject{{"type", "image"}, {"data", o.value("data")}, {"mimeType", o.value("mimeType")}});
+                    o.remove("data");
+                    content.append(QJsonObject{{"type", "text"}, {"text", QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact))}});
+                    c->finishContent(content, o);
+                });
+            }),
+        T("view_camera", "view.camera").set("view").idempotent()
+            .title("Set or read the camera")
+            .desc("Reads the camera (target, distance, eye, direction, up in mm, projection) or sets any of it: eye + target to "
+                  "look from a point, or direction (from the eye towards the target), distance, projection.")
+            .arg("target", vec3("Point looked at, mm.")).arg("eye", vec3("Camera position, mm."))
+            .arg("direction", vec3("Viewing direction.")).arg("up", vec3("Up on screen (default +Y)."))
+            .arg("distance", num("Eye to target, mm.")).arg("projection", str("", {"orthographic", "perspective"})),
+        T("view_fit", "view.fit").set("view").idempotent()
+            .title("Frame objects")
+            .desc("Zooms the view onto objects (with everything below them), or onto the whole scene, keeping the view direction.")
+            .arg("object", str("An object (name, path or #id).")).arg("objects", array("Several objects.", str(""))),
+        T("view_preset", "view.preset").set("view").idempotent()
+            .title("Standard view")
+            .desc("Looks from a standard direction and frames the scene: front (along -Z), back, top, bottom, right (along -X), left, home (3/4 view).")
+            .arg("view", str("", {"front", "back", "top", "bottom", "left", "right", "home"}), true),
+        T("view_projection", "view.projection").set("view").idempotent()
+            .title("Orthographic or perspective")
+            .desc("Reads or sets the projection (the user's View › Projection choice).")
+            .arg("projection", str("", {"orthographic", "perspective"})),
+        T("view_section", "view.section").set("view").idempotent()
+            .title("Section view")
+            .desc("Cuts the view with a plane to see inside assemblies (only the picture; nothing changes in the model). Giving "
+                  "an axis or position turns it on; enabled: false turns it off.")
+            .arg("enabled", boolean("On or off.")).arg("axis", str("Plane normal.", {"x", "y", "z"}))
+            .arg("position", num("Where along the axis, mm (world).")).arg("flip", boolean("Keep the other side.")),
+        T("selection_get", "selection.get").set("view").readOnly()
+            .title("What is selected").desc("The object the user has selected (or null)."),
+        T("selection_set", "selection.set").set("view").idempotent()
+            .title("Select an object")
+            .desc("Selects an object (the app shows it in the hierarchy and the properties), or clears the selection with null.")
+            .arg("object", any("An object (name, path, #id), or null.")),
+        T("edit_undo", "edit.undo").set("view")
+            .title("Undo").desc("Undoes the last edits (the user's or yours), like Ctrl+Z. Not while simulating.")
+            .arg("steps", integer("How many (default 1).")),
+        T("edit_redo", "edit.redo").set("view")
+            .title("Redo").desc("Redoes undone edits, like Ctrl+Shift+Z.")
+            .arg("steps", integer("How many (default 1).")),
+        T("edit_history", "edit.history").set("view").readOnly()
+            .title("Undo history").desc("How many steps can be undone and redone, whether there are unsaved changes, and the file."),
+        T("app_panel", "app.panel").set("view").idempotent()
+            .title("Show or hide a panel")
+            .desc("Shows or hides the app's hierarchy, properties, automation or OPC UA client panel; without arguments, which are open.")
+            .arg("panel", str("", {"hierarchy", "properties", "automation", "opcuaClient"}))
+            .arg("visible", boolean("Show (default) or hide.")),
+        T("video_export", "video.export").set("view").timeout(1800)
+            .title("Export a video of the run")
+            .desc("Renders the recorded run (from Play) to MP4 or GIF (needs ffmpeg) or a folder of PNG frames, like the "
+                  "timeline's Export Video. Takes a while for long runs.")
+            .arg("path", str("Absolute path: a .mp4 / .gif file, or a folder for PNG frames."), true)
+            .arg("format", str("Default: from the extension.", {"mp4", "gif", "png"}))
+            .arg("fps", integer("Frames per second (default 30).")).arg("width", size).arg("height", size)
+            .arg("fit", boolean("Frame the whole scene (default true); false: what the viewport shows."))
+            .arg("from", num("Start, s of the recording.")).arg("to", num("End, s.")),
+    };
+}
+
 std::vector<Tool> ioTools() {
     const QJsonObject any_ = boolean("Listen on every network interface (a PLC on another machine); default: this computer only.");
     const QJsonObject node = str("A node id: \"ns=1;s=Start\", \"ns=4;s=MAIN.bStart\", \"i=85\".");
@@ -909,6 +992,7 @@ const std::vector<std::pair<QString, QString>>& toolsets() {
         {"simulation", "Play, pause, reset, speed, wait"},
         {"robots", "Robots: joints, tool poses, joint and linear moves, motions"},
         {"walking", "Legged robots: walk, walk to, paths, footsteps"},
+        {"view", "The app's 3D view: screenshots, camera, section; selection, undo, panels, video export"},
         {"io", "PLC connections: Modbus TCP server, OPC UA server, OPC UA client"},
         {"builders", "Build robots and humanoids from presets, analyse a robot's reach"},
         {"motions", "Takes and clips: record, play, import, export, train motion models"},
@@ -924,7 +1008,7 @@ const QStringList& methodsWithoutTool() {
 std::vector<Tool> apiTools() {
     std::vector<Tool> all;
     for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), readTools(), editTools(), simulationTools(),
-                       robotTools(), walkingTools(), motionTools(), builderTools(), clipTools(), ioTools()})
+                       robotTools(), walkingTools(), motionTools(), builderTools(), clipTools(), ioTools(), viewTools()})
         for (Tool& t : group) all.push_back(std::move(t));
     return all;
 }

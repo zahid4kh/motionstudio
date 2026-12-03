@@ -147,8 +147,10 @@ TEST(mcpCatalogIsWellFormed) {
         }
         CHECK(t.toJson().value("annotations").toObject().contains("readOnlyHint"));
     }
-    // Every method of the API has a tool
-    for (const QString& m : r.api.methods()) {
+    // Every method of the API has a tool, the app window's too
+    QStringList all = r.api.methods();
+    for (const QString& m : ApiServer::appMethods()) if (!all.contains(m)) all << m;
+    for (const QString& m : all) {
         if (methodsWithoutTool().contains(m)) continue;
         if (!methods.contains(m)) std::printf("  no tool for API method %s\n", qPrintable(m));
         CHECK(methods.contains(m));
