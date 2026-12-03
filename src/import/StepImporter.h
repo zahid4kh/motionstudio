@@ -7,8 +7,9 @@
 #include "../scene/SceneObject.h"
 
 // Imports a STEP file (.step/.stp) into a tree of parts that mirrors the
-// CAD assembly structure. Built on OpenCASCADE XCAF; when compiled without
-// OCCT_ENABLED, importFile() fails with an explanatory error.
+// CAD assembly structure. Built on OpenCASCADE XCAF (src/import/occt), which
+// is compiled in, loaded from a plugin, or missing (StepBackend); without it
+// importFile() fails with an explanatory error.
 class SceneGraph;
 
 namespace StepImporter {
@@ -22,6 +23,7 @@ struct Part {
     std::vector<Part> children;
 };
 
+// Whether importFile can work (OCCT compiled in, or its plugin loads)
 bool available();
 
 // Where an import is. Reading the file can't report how far it is
@@ -38,7 +40,7 @@ struct Progress {
 // import then stops at the next point OCCT can stop and fails with
 // errorOut = cancelledMessage().
 using ProgressFn = std::function<bool(const Progress&)>;
-QString cancelledMessage();
+inline QString cancelledMessage() { return QStringLiteral("Import cancelled."); }
 
 // On success fills rootOut (single root; synthetic root if the file has
 // multiple top-level shapes). All geometry is converted to metres.

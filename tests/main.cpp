@@ -28,6 +28,7 @@
 #include "scene/Assembly.h"
 #include "io/RobotFormats.h"
 #include "import/StepImporter.h"
+#include "import/StepBackend.h"
 #include "robot/RobotBuilder.h"
 #include "robot/RobotAnalysis.h"
 #include "robot/HumanoidBuilder.h"
@@ -3026,6 +3027,45 @@ TEST(stepUpAxisTurnsZUpUpright) {
     CHECK_NEAR(x.x(), std::cos(qDegreesToRadians(30.0)), 1e-5);
     CHECK_NEAR(x.y(), 0, 1e-5);
 }
+
+#if defined(OCCT_ENABLED) && defined(MS_STEP_PLUGIN)
+// The STEP plugin's loader says why it can't load instead of failing
+TEST(stepBackendSaysWhyItCantLoad) {
+    using StepBackend::State;
+    QTemporaryDir tmp;
+    CHECK(StepBackend::binDirsFor(tmp.path()).isEmpty());
+    const StepBackend::Status none = StepBackend::check({});
+    CHECK(none.state == State::NotInstalled);
+    CHECK(none.message.contains(StepBackend::requiredOcctVersion()));
+
+    // The layouts "Use an existing installation…" accepts
+    auto touch = [](const QString& f) { QDir().mkpath(QFileInfo(f).path()); QFile file(f); (void)file.open(QIODevice::WriteOnly); };
+    touch(tmp.filePath("pack/bin/TKernel.dll"));
+    CHECK(StepBackend::binDirsFor(tmp.filePath("pack")) == QStringList{QDir(tmp.filePath("pack/bin")).absolutePath()});
+    touch(tmp.filePath("zip/opencascade-7.9.3-vc14-64/win64/vc14/bin/TKernel.dll"));
+    touch(tmp.filePath("zip/3rdparty-vc14-64/tbb-2021/bin/tbb12.dll"));
+    touch(tmp.filePath("zip/3rdparty-vc14-64/freetype-2.13/bin/freetype.dll"));
+    const QStringList zip = StepBackend::binDirsFor(tmp.filePath("zip"));
+    CHECK(zip.size() == 3);
+    CHECK(!zip.isEmpty() && zip.first().endsWith("win64/vc14/bin"));
+    CHECK(StepBackend::binDirsFor(tmp.filePath("zip/opencascade-7.9.3-vc14-64/win64/vc14/bin")) == zip);
+
+    // A toolkit missing from the installation: Broken, and it says which
+    const QString partial = tmp.filePath("partial");
+    QDir().mkpath(partial);
+    CHECK(QFile::copy(QStringLiteral(MS_TEST_OCCT_BIN) + "/TKernel.dll", partial + "/TKernel.dll"));
+    const StepBackend::Status broken = StepBackend::check({partial});
+    CHECK(broken.state == State::Broken);
+    CHECK(broken.message.contains(QRegularExpression("TK\\w+\\.dll is missing")));
+    CHECK(broken.occtDir == QDir::toNativeSeparators(partial));
+
+    // The dev build's own OCCT loads
+    const StepBackend::Status ready = StepBackend::status();
+    CHECK(ready.state == State::Ready);
+    CHECK(ready.occtVersion == StepBackend::requiredOcctVersion());
+    CHECK(StepImporter::available());
+}
+#endif
 
 // ── Robot builder and analyser ──────────────────────────────────────────────
 

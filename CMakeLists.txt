@@ -79,6 +79,21 @@ endif()
 # cmake/FindOcct.cmake says where it looks (Windows folder, CMake package,
 # system packages); -DMOTIONSTUDIO_STEP=OFF builds without it.
 option(MOTIONSTUDIO_STEP "STEP import with OpenCASCADE, when found" ON)
+# Windows: STEP import is a plugin (MotionStudioStep.dll) that the app loads
+# at run time, so it starts without OCCT and OCCT can be installed later.
+# Off: OCCT is linked into the core, as on Linux.
+if(WIN32)
+    set(_step_plugin_default ON)
+else()
+    set(_step_plugin_default OFF)
+endif()
+option(MOTIONSTUDIO_STEP_PLUGIN "Load STEP import (OpenCASCADE) at run time from a plugin" ${_step_plugin_default})
+if(MOTIONSTUDIO_STEP_PLUGIN AND NOT WIN32)
+    message(FATAL_ERROR "MOTIONSTUDIO_STEP_PLUGIN is Windows-only; Linux links OpenCASCADE into the core")
+endif()
+# Dev builds: the plugin finds OCCT where CMake found it (MS_NO_DEV_OCCT=1
+# at run time skips it). Turn off for builds that are shipped.
+option(MOTIONSTUDIO_DEV_OCCT "Let the STEP plugin use the OpenCASCADE CMake found" ON)
 set(OCCT_FOUND FALSE)
 if(MOTIONSTUDIO_STEP)
     include(cmake/FindOcct.cmake)
@@ -151,6 +166,7 @@ add_library(MotionStudioCore STATIC
     src/automation/Take.cpp
     src/serialization/ProjectSerializer.cpp
     src/import/StepImporter.cpp
+    src/import/StepBackend.cpp
     src/io/ModbusServer.cpp
     src/io/TcpListen.cpp
     src/io/OpcUaServer.cpp
@@ -181,9 +197,24 @@ if(MOTIONSTUDIO_OPCUA)
     target_compile_definitions(MotionStudioCore PUBLIC OPCUA_ENABLED)
 endif()
 
-if(OCCT_FOUND)
+if(OCCT_FOUND AND MOTIONSTUDIO_STEP_PLUGIN)
+    # MotionStudioStep.dll: the OCCT code, OCCT and Qt; the core doesn't link OCCT
+    add_library(MotionStudioStep SHARED src/import/occt/StepOcct.cpp src/import/occt/StepPlugin.cpp)
+    target_include_directories(MotionStudioStep PRIVATE src)
+    motionstudio_target_options(MotionStudioStep)
+    target_link_libraries(MotionStudioStep PRIVATE Qt6::Core Qt6::Gui occt::step)
+    target_compile_definitions(MotionStudioCore PRIVATE MS_STEP_PLUGIN MS_OCCT_VERSION="${OCCT_VERSION}")
+    target_link_libraries(MotionStudioCore PUBLIC version)   # StepBackend reads TKernel.dll's version
+    if(MOTIONSTUDIO_DEV_OCCT)
+        string(REPLACE ";" "|" _occt_bins "${OCCT_BIN_DIRS}")
+        target_compile_definitions(MotionStudioCore PRIVATE MS_DEV_OCCT_BIN="${_occt_bins}")
+    endif()
+    # Built with anything that links the core, into the same folder
+    add_dependencies(MotionStudioCore MotionStudioStep)
+elseif(OCCT_FOUND)
+    target_sources(MotionStudioCore PRIVATE src/import/occt/StepOcct.cpp)
     target_link_libraries(MotionStudioCore PUBLIC occt::step)
-    target_compile_definitions(MotionStudioCore PUBLIC OCCT_ENABLED)
+    target_compile_definitions(MotionStudioCore PRIVATE MS_STEP_BUILTIN)
 endif()
 
 set(SOURCES
@@ -275,7 +306,12 @@ if(MOTIONSTUDIO_TESTS)
         target_link_libraries(MotionStudioTests PRIVATE open62541::open62541)
     endif()
     if(OCCT_FOUND)
-        # The STEP import test writes its own small assembly with OCCT
-        target_link_libraries(MotionStudioTests PRIVATE TKPrim)
+        # The STEP import tests write their own small assemblies with OCCT
+        target_link_libraries(MotionStudioTests PRIVATE occt::step TKPrim)
+        target_compile_definitions(MotionStudioTests PRIVATE OCCT_ENABLED)
+        if(MOTIONSTUDIO_STEP_PLUGIN)
+            list(GET OCCT_BIN_DIRS 0 _occt_bin0)
+            target_compile_definitions(MotionStudioTests PRIVATE MS_STEP_PLUGIN MS_TEST_OCCT_BIN="${_occt_bin0}")
+        endif()
     endif()
 endif()

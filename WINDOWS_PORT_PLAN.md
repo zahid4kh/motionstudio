@@ -429,13 +429,13 @@ with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
 
 **Design (implement this):**
 
-- [ ] Split `src/import/StepImporter.cpp`:
+- [x] Split `src/import/StepImporter.cpp`:
   - **Core** (always built): `Part`, `Progress`, `Estimator`, `applyUpAxis`,
     `addToScene`, `cancelledMessage`, and a backend loader.
   - **OCCT code** (the `#ifdef OCCT_ENABLED` part: the reader, meshing,
     Delabella, healing resource, `Indicator`) moves to
     `src/import/occt/StepOcct.cpp`.
-- [ ] CMake option `MOTIONSTUDIO_STEP_PLUGIN`: **ON by default on Windows, OFF on
+- [x] CMake option `MOTIONSTUDIO_STEP_PLUGIN`: **ON by default on Windows, OFF on
       Linux**.
   - OFF: `StepOcct.cpp` is compiled into `MotionStudioCore` with OCCT linked,
     exactly as today. Linux is unchanged.
@@ -454,7 +454,7 @@ with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
     always built together with the same toolchain and Qt.
   - The core's `MotionStudioCore` must **not** link OCCT when the plugin is ON.
     Ship the plugin DLL next to the exe; it is small.
-- [ ] **Loader** (`src/import/StepBackend.{h,cpp}`, core):
+- [x] **Loader** (`src/import/StepBackend.{h,cpp}`, core):
   - `StepBackend::status()` returns `{ state, occtVersion, occtDir, message }`,
     with states `BuiltIn` (Linux, compiled in), `Ready`, `NotInstalled`,
     `Broken` (files missing or wrong version) and `NoPlugin` (built without
@@ -474,7 +474,7 @@ with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
   - `StepImporter::available()` and `importFile()` delegate to the backend.
     Keep their signatures so `MainWindow`, `ApiScene` and the tests keep
     working.
-- [ ] **Where OCCT is looked for**, in order:
+- [x] **Where OCCT is looked for**, in order:
   1. QSettings `occt/dir` (chosen by the user: "Use an existing installation").
   2. `<exe dir>\occt\bin` (bundled by the full installer, §10).
   3. The per-user components folder
@@ -495,13 +495,13 @@ with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
   - a `get-occt.ps1` folder (`bin\`, e.g. `D:\occt\7.9.3`);
   - an **extracted official OCCT release zip**: `opencascade-7.9.3-vc14-64\win64\vc14\bin`
     plus the third-party DLL folders under `3rdparty-vc14-64\…\bin`.
-- [ ] Debug builds: OCCT's DLLs are Release builds. A Debug MotionStudio can
+- [x] Debug builds: OCCT's DLLs are Release builds. A Debug MotionStudio can
       still use them, because OCCT's API passes only its own types (handles,
       `TCollection_*`) across the DLL boundary; plm-center verified this on
       this laptop. Keep it that way in `StepOcct.cpp`: never hand an STL
       container or Qt type to an OCCT call. The normal dev build is still
       `RelWithDebInfo`.
-- [ ] Tests: on Windows the STEP test still builds its fixture with `TKPrim`
+- [x] Tests: on Windows the STEP test still builds its fixture with `TKPrim`
       directly (tests may link OCCT). Add a test that `StepBackend` reports
       `NotInstalled` (not a crash) when pointed at an empty folder, and
       `Broken` with a missing DLL.
@@ -972,3 +972,23 @@ with the installed build:
   "Dimensions" label was clipped, now measured from the font). Number fields
   follow the system locale (`1,950 m` on a German Windows) while expressions
   use `.`: Qt's default, the same on a German Linux desktop.
+- STEP plugin: the OCCT code moved verbatim to `src/import/occt/StepOcct.cpp`
+  (namespace `StepOcct`); `cancelledMessage()` became inline so the plugin
+  needs nothing from the core. `MotionStudio.exe` and the server import no
+  `TK*.dll` (dumpbin). The loader doesn't call `SetDefaultDllDirectories`:
+  that would change the whole process's DLL search (Qt plugins, PATH in dev
+  builds); `AddDllDirectory` plus the `LOAD_LIBRARY_SEARCH_*` flags on the
+  one `LoadLibraryExW` are enough. Qt and the C++ runtime resolve to the
+  modules already loaded.
+- A missing DLL is named by walking the plugin's PE import table (and the
+  imports of every DLL found in the OCCT folders), so no manifest list is
+  needed for it; OCCT toolkits (`TK*`) only count when they're in the OCCT
+  folder. The OCCT version comes from TKernel.dll's version resource.
+- `OCCT_ENABLED` is now defined on the tests only (their fixtures use OCCT);
+  the core uses `MS_STEP_BUILTIN` / `MS_STEP_PLUGIN`. `MOTIONSTUDIO_DEV_OCCT`
+  (ON) compiles in the dev OCCT folder; packaging builds turn it off.
+- Checked: `motionstudio-server` with OCCT off PATH and `MS_NO_DEV_OCCT=1`
+  starts and answers "STEP import needs OpenCASCADE 7.9.3, which isn't
+  installed."; with the dev OCCT (still off PATH) it loads the plugin and
+  reads files; with `occt/dir` at a folder holding TKernel and TKMath only it
+  says "TKBRep.dll is missing from the OpenCASCADE installation in …".

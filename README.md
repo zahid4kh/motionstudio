@@ -160,7 +160,15 @@ MotionStudio uses the official prebuilt **OpenCASCADE 7.9.3** for Windows:
 5. Delete `build\` (or `build\CMakeCache.txt`) and configure again. CMake must print `OpenCASCADE 7.9.3 found`.
 6. If it says "OpenCASCADE not found", check that these exist: `%MS_OCCT_DIR%\inc\Standard.hxx`, `%MS_OCCT_DIR%\inc\STEPCAFControl_Reader.hxx`, and `%MS_OCCT_DIR%\win64\vc14\lib\TKDESTEP.lib` (or `%MS_OCCT_DIR%\lib\TKDESTEP.lib`).
 
-To run a build with OpenCASCADE, also put its DLL folders on `PATH`: `%MS_OCCT_DIR%\win64\vc14\bin`, and under `3rdparty-vc14-64` the `bin` folders of `tbb-…`, `jemalloc-…`, `freetype-…`, `freeimage-…` and `ffmpeg-…`, plus `openvr-…\bin\win64` (or just `%MS_OCCT_DIR%\bin` for a folder with everything in `bin\`). If you already use vcpkg, `vcpkg install opencascade:x64-windows` works as well (found through its CMake package). `-DMOTIONSTUDIO_STEP=OFF` builds without STEP import.
+On Windows STEP import is a plugin, `MotionStudioStep.dll`, built next to the programs. The app loads it when STEP import is first used, so it starts without OpenCASCADE. A dev build finds OCCT's DLLs in the folders CMake found, without `PATH`. Set `MS_NO_DEV_OCCT=1` to see the app as a user without OpenCASCADE would. Release builds configure with `-DMOTIONSTUDIO_DEV_OCCT=OFF`. `-DMOTIONSTUDIO_STEP_PLUGIN=OFF` links OCCT in, as on Linux.
+
+The tests write their STEP files with OCCT directly, so to run `MotionStudioTests` put OCCT's DLL folders on `PATH`:
+- `%MS_OCCT_DIR%\win64\vc14\bin`;
+- under `3rdparty-vc14-64`, the `bin` folders of `tbb-…`, `jemalloc-…`, `freetype-…`, `freeimage-…` and `ffmpeg-…`, plus `openvr-…\bin\win64`.
+
+For a folder with everything in `bin\`, `%MS_OCCT_DIR%\bin` is enough.
+
+If you already use vcpkg, `vcpkg install opencascade:x64-windows` works as well; it is found through its CMake package. Then point the app at vcpkg's `installed\x64-windows` folder with the `occt/dir` setting. `-DMOTIONSTUDIO_STEP=OFF` builds without STEP import.
 
 ## Quick start
 
