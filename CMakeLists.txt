@@ -181,6 +181,9 @@ add_library(MotionStudioCore STATIC
     src/robot/Gait.cpp
 )
 target_include_directories(MotionStudioCore PUBLIC src)
+# The pinned OpenCASCADE downloads for the in-app installer (OcctRuntime.h)
+include(cmake/OcctRuntime.cmake)
+target_include_directories(MotionStudioCore PUBLIC "${CMAKE_BINARY_DIR}/generated")
 motionstudio_target_options(MotionStudioCore)
 target_link_libraries(MotionStudioCore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Xml Qt6::Concurrent)
 if(WIN32)

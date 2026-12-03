@@ -588,7 +588,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
 
 ### 8c. The runtime pack (what the app downloads)
 
-- [ ] `scripts\win\occt\make-occt-runtime.ps1` takes the DLLs on `cmake/occt-runtime.txt`
+- [x] `scripts\win\occt\make-occt-runtime.ps1` takes the DLLs on `cmake/occt-runtime.txt`
       from the 7.9.3 folder and zips them as `bin\*.dll`, plus the licence
       texts and a `manifest.json`:
       ```json
@@ -1002,3 +1002,10 @@ with the installed build:
   identical to the zip's), plus MuJoCo, open62541 and Qt; versions from the
   zip's `3rdparty-vc14-64` folder names; FFmpeg 3.3.4's DLLs say "LGPL version
   2.1 or later".
+- Runtime pack built by `make-occt-runtime.ps1`: 32 DLLs (60.7 MB) + 7
+  licence texts + `manifest.json` → `windows\dist\occt-runtime-7.9.3-win64-p1.zip`,
+  23.2 MB (smaller than the 35–45 MB guessed). Each run makes a new
+  `manifest.json`, so the zip's hash changes: pin the hash of the file that
+  is uploaded. `cmake/OcctRuntime.cmake` pins both sources and generates
+  `build/generated/OcctRuntime.h` (versions, URLs, hashes, sizes, DLL list);
+  source A's URL stays empty until the owner publishes the pack.
