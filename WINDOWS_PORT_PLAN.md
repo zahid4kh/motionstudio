@@ -1086,3 +1086,11 @@ with the installed build:
   the same dialog. Linux keeps the old "install ffmpeg" text. Tests:
   `ffmpegPicksTheBestH264Encoder`, `componentsMapTheFfmpegZip` (including a
   fake ffmpeg.exe failing the check).
+- Checked in the app with UI Automation: with no ffmpeg, Export Video
+  offers Download ffmpeg (78 MB). The install took 8 s and left ffmpeg.exe,
+  7 DLLs, the licence and the manifest. MP4 and GIF then appear in the same
+  dialog, MP4 selected. Exported at 720p30: an MP4 (H.264 Constrained
+  Baseline via libopenh264, 4.9 Mbit/s on the moving solar system) and a GIF,
+  both 142 frames over 4.73 s from robotic_arm, with frames that follow the
+  run. Static scenes come out tiny (about 40 kbit/s): OpenH264 spends almost
+  nothing on unchanged frames.

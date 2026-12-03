@@ -152,10 +152,7 @@ void TimelineBar::exportRun() {
     sub->setAccessibleName("Export notes");
     vb->addWidget(sub);
     if (download) {
-        auto* row = new QHBoxLayout;
-        row->addWidget(download);
-        row->addStretch();
-        vb->addLayout(row);
+        vb->addWidget(download, 0, Qt::AlignLeft);   // hidden, it takes no space
         download->setVisible(ffmpegExe.isEmpty());
     }
     auto* form = new QFormLayout;
@@ -228,6 +225,7 @@ void TimelineBar::exportRun() {
             format->insertItem(0, "MP4 video", "mp4");
             format->insertItem(1, "Animated GIF", "gif");
             format->setCurrentIndex(0);
+            btns->button(QDialogButtonBox::Ok)->setFocus();
             dlg.adjustSize();
         });
     }
