@@ -56,6 +56,7 @@
 #include <QFile>
 #include <QElapsedTimer>
 #include <QThread>
+#include <QTcpServer>
 #include <QTcpSocket>
 #include <cstring>
 #include <atomic>
@@ -3978,6 +3979,65 @@ TEST(apiServerBuildsRobotsAnalyzesAndKeepsMotions) {
     r = result(c.call("take.stop", {{"take", take}, {"keep", "Turn"}}));
     CHECK(r.value("kept").toObject().value("name").toString() == "Turn" && r.value("rows").toArray().size() > 5);
     CHECK(ok(c.call("sim.reset")));
+}
+
+TEST(apiServerRunsModbusAndOpcUa) {
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer server(&g, &sim);
+    PeerClient c(server);
+    auto ok = [](const QJsonObject& r) { if (r.contains("error")) std::printf("  %s\n", qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact))); return r.contains("result"); };
+    auto freePort = [] { QTcpServer probe; probe.listen(QHostAddress::LocalHost, 0); return int(probe.serverPort()); };
+    CHECK(ok(c.call("signal.add", {{"name", "Start"}, {"kind", "input"}})));
+    CHECK(ok(c.call("signal.add", {{"name", "Level"}, {"kind", "internal"}, {"type", "real"}, {"value", 2.5}})));
+
+    // Modbus: addresses, then the server
+    QJsonObject r = result(c.call("modbus.status"));
+    CHECK(!r.value("running").toBool() && r.value("unaddressed").toInt() == 2);
+    r = result(c.call("modbus.assign"));
+    CHECK(r.value("assigned").toInt() == 2 && r.value("map").toArray().size() == 2);
+    const int mport = freePort();
+    r = result(c.call("modbus.start", {{"port", mport}}));
+    CHECK(r.value("running").toBool() && r.value("port").toInt() == mport);
+    CHECK(!result(c.call("modbus.stop")).value("running").toBool());
+    CHECK(errorCode(c.call("modbus.start", {{"port", 0}})) == "bad_request");
+
+    // OPC UA: what it publishes
+    QJsonArray nodes = c.call("opcua.nodes").value("result").toArray();
+    bool hasStart = false;
+    for (const QJsonValue& n : nodes) if (n.toObject().value("nodeId").toString() == "ns=1;s=Start") hasStart = n.toObject().value("writable").toBool();
+    CHECK(hasStart);
+    CHECK(result(c.call("opcua.nodes", {{"csv", true}})).value("csv").toString().contains("Start"));
+#ifdef OPCUA_ENABLED
+    const int uport = freePort();
+    r = result(c.call("opcua.start", {{"port", uport}}));
+    CHECK(r.value("running").toBool() && r.value("endpoint").toString().contains(QString::number(uport)));
+
+    // The client, against this server
+    CHECK(errorCode(c.call("opcuaClient.read", {{"node", "ns=1;s=Start"}})) == "bad_request");   // not connected
+    r = result(c.call("opcuaClient.connect", {{"url", QString("opc.tcp://127.0.0.1:%1").arg(uport)}}));
+    CHECK(r.value("connected").toBool() && r.value("motionStudio").toBool());
+    r = result(c.call("opcuaClient.browse"));
+    bool found = false;
+    for (const QJsonValue& v : r.value("children").toArray()) if (v.toObject().value("name").toString() == "MotionStudio") found = true;
+    CHECK(found);
+    r = result(c.call("opcuaClient.read", {{"node", "ns=1;s=Level"}}));
+    CHECK_NEAR(r.value("value").toDouble(), 2.5, 1e-9);
+    CHECK(r.value("type").toString() == "Double" && !r.value("writable").toBool());
+    r = result(c.call("opcuaClient.write", {{"node", "ns=1;s=Start"}, {"value", true}}));
+    CHECK(r.value("written").toBool());
+    CHECK(errorCode(c.call("opcuaClient.write", {{"node", "ns=1;s=Level"}, {"value", 1}})) == "bad_request");   // read-only
+    CHECK(errorCode(c.call("opcuaClient.read", {{"node", "ns=1;s=Nope"}})) == "bad_request");
+    r = result(c.call("opcuaClient.call", {{"object", "ns=1;s=/Simulation"}, {"method", "ns=1;s=/Simulation/Play"}}));
+    CHECK(r.value("called").toBool());
+    for (int i = 0; i < 100 && !sim.isActive(); ++i) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    CHECK(sim.isActive());
+    CHECK(ok(c.call("sim.wait", {{"seconds", 0.1}})));
+    CHECK(result(c.call("signal.get", {{"name", "Start"}})).value("value").toDouble() == 1);   // the write was held and applied
+    CHECK(!result(c.call("opcuaClient.disconnect")).value("connected").toBool());
+    CHECK(!result(c.call("opcua.stop")).value("running").toBool());
+    CHECK(ok(c.call("sim.reset")));
+#endif
 }
 
 TEST(apiServerAnswersOverTcp) {

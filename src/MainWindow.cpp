@@ -887,6 +887,9 @@ void MainWindow::buildStatusBar() {
 #endif
     m_api = new ApiServer(m_scene, m_sim, this);
     m_api->setAppWindow(true);
+    m_api->setModbus(m_modbus);
+    m_api->setOpcUa(m_opcua);
+    connect(m_api, &ApiServer::ioChanged, this, [this] { updateModbusLabel(); updateOpcUaLabel(); });
     connect(m_api, &ApiServer::clientsChanged, this, &MainWindow::updateApiLabel);
     connect(m_api, &ApiServer::statusMessage, this, [this](const QString& text){ showStatus(text); });
     // Programs that build scenes: they never throw away unsaved work unasked

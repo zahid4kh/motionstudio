@@ -4,6 +4,7 @@
 #include <QJsonValue>
 #include <QObject>
 #include <QHash>
+#include <QVariant>
 #include <QStringList>
 #include <functional>
 #include <map>
@@ -107,6 +108,9 @@ public:
     static const QStringList& appMethods();
     QStringList methods() const;   // every method this server answers, sorted
     void setAppWindow(bool app) { m_app = app; }
+    // The app's Modbus and OPC UA servers; without them the API makes its own
+    void setModbus(class ModbusServer* modbus);
+    void setOpcUa(class OpcUaServer* opcua);
     bool isApp() const { return m_app; }
     // Throws the API error {code, message} from a method handler
     [[noreturn]] static void raise(const QString& code, const QString& message);
@@ -119,6 +123,8 @@ signals:
     void requestHandled(const QString& client, const QString& method, const QString& outcome);
     // A program asks the app to show a note (app.message)
     void statusMessage(const QString& text);
+    // A Modbus or OPC UA server was started or stopped through the API
+    void ioChanged();
     // A program replaced the whole scene (scene.new, scene.open) or saved it
     void projectReplaced(const QString& path);
     void projectSaved(const QString& path);
@@ -295,6 +301,32 @@ private:
     QJsonValue  motionGenerate(const QJsonObject& p, Call& c);
     QJsonValue  motionTrain(const QJsonObject& p, Call& c);
 
+    // External I/O (ApiIo.cpp)
+    class ModbusServer* modbus();
+    class OpcUaServer*  opcua();
+    class OpcUaClient*  uaClient();
+    using UaArm = std::function<void(std::function<void(QJsonObject)> done, QObject* guard)>;
+    void        answerWhen(Call& c, double seconds, const UaArm& arm);
+    void        requireUaConnected();
+    QJsonObject uaStatusJson() const;
+    QJsonObject uaValueJson(const QString& node) const;
+    void        withUaValue(Call& c, const QString& node, std::function<QJsonObject()> then);
+    QJsonValue  modbusStatus(const QJsonObject& p, Call& c);
+    QJsonValue  modbusStart(const QJsonObject& p, Call& c);
+    QJsonValue  modbusStop(const QJsonObject& p, Call& c);
+    QJsonValue  modbusAssign(const QJsonObject& p, Call& c);
+    QJsonValue  opcuaStatus(const QJsonObject& p, Call& c);
+    QJsonValue  opcuaStart(const QJsonObject& p, Call& c);
+    QJsonValue  opcuaStop(const QJsonObject& p, Call& c);
+    QJsonValue  opcuaNodes(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientStatus(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientConnect(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientDisconnect(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientBrowse(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientRead(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientWrite(const QJsonObject& p, Call& c);
+    QJsonValue  uaClientCall(const QJsonObject& p, Call& c);
+
     AutomationEngine::WalkRequest walkRequest(const QJsonObject& p, const Robot& r) const;
     QJsonValue submitWalk(const QJsonObject& p, Call& c, AutomationEngine::WalkRequest w, const QString& label);
 
@@ -324,4 +356,14 @@ private:
     QString           m_projectPath;
     std::function<bool()> m_unsaved;
     long              m_requests = 0;
+    class ModbusServer* m_modbus = nullptr;
+    class OpcUaServer*  m_opcua = nullptr;
+    class OpcUaClient*  m_uaClient = nullptr;
+    struct UaValue {
+        QVariant value;
+        QString  type, status, name;
+        bool     writable = false;
+        bool     have = false;   // a value has arrived
+    };
+    QHash<QString, UaValue> m_uaValues;   // nodes read through the client (subscribed)
 };

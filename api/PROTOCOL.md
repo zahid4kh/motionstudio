@@ -249,6 +249,30 @@ Notes:
 | `help.topics` | — | `[{id, title}]` |
 | `help.get` | `topic` | `{topic, markdown}` |
 
+### External I/O: Modbus and OPC UA
+
+| Method | Params | Result |
+|---|---|---|
+| `modbus.status` | — | `{running, port?, clients, requests, map, unaddressed, problems, error?}` |
+| `modbus.start` | `port?` (default 5020), `any?` (all network interfaces; default localhost) | the status |
+| `modbus.stop` | — | the status |
+| `modbus.assign` | — | the status, with `assigned`: every signal without an address gets the next free one in its table |
+| `opcua.status` | — | `{available, running, endpoint?, sessions?, nodes, namespace, heldInputs?, error?}` |
+| `opcua.start` | `port?` (default 4840), `any?` | the status |
+| `opcua.stop` | — | the status |
+| `opcua.nodes` | `csv?` | `[{nodeId, path, type, writable, description}]`, or `{csv}` (NodeId;Path;Type;Access;Description) |
+| `opcuaClient.status` | — | `{connected, url?, motionStudio?, namespace?}` |
+| `opcuaClient.connect` | `url` (`opc.tcp://host:port`), `timeout?` (s, default 10) | the status |
+| `opcuaClient.disconnect` | — | `{connected: false}` |
+| `opcuaClient.browse` | `node?` (default `i=85`, the Objects folder) | `{node, children: [{nodeId, name, kind}]}` (`kind`: object, variable, method, other) |
+| `opcuaClient.read` | `node` | `{node, name, value, type, status, writable}` |
+| `opcuaClient.write` | `node`, `value` | as `read`, with `written: true` |
+| `opcuaClient.call` | `object`, `method` (node ids) | `{method, called: true}` |
+
+- **Modbus tables** follow from the signal: an Input Bool is a coil and an Input Int/Real a holding register (the PLC writes them); other Bools are discrete inputs and other numbers input registers (the PLC reads them). A Real takes two registers (float32, high word first). Give addresses with `signal.define` (`address`) or `modbus.assign`.
+- **The OPC UA server** publishes every symbol (signals, `J1.pos`, `Feed.count` …) as a variable in namespace `urn:motionstudio`, node id `ns=<index>;s=<name>`; only Input signals are writable. `/Simulation` has the methods Play, Pause and Reset.
+- **The OPC UA client** talks to any server: a PLC, an HMI, or this app's own. Node ids use the standard notation (`ns=4;s=MAIN.bStart`, `i=85`). A node read once stays subscribed (20 ms), so later reads answer at once. A write uses the node's own type (`Boolean`, `Int16`, `Float`, `Double`, `String` …). In the app, the servers are the ones under Tools › External I/O and Tools › OPC UA Server; starting or stopping them here doesn't change their saved settings.
+
 ### Building scenes
 
 These methods make and change the scene: a program can import CAD, group it, put joints through it and add the physics, sensors and logic of a digital twin, then save it. In the app the changes show at once and can be undone (Ctrl+Z).

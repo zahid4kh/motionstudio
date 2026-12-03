@@ -148,6 +148,7 @@ int main(int argc, char** argv) {
                   .arg(gait::canWalk(scene, r.root) ? ", walks" : ""));
     }
     OpcUaServer opcua(&scene, &sim);
+    server.setOpcUa(&opcua);
     if (cli.isSet(opcuaOpt) || cli.isSet(opcuaPortOpt)) {
         const quint16 uaPort = quint16(cli.value(opcuaPortOpt).toUInt());
         if (!opcua.start(uaPort, cli.isSet(anyOpt) ? QHostAddress::Any : QHostAddress::LocalHost)) {
