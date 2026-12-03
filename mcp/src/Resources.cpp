@@ -60,6 +60,10 @@ void addStandardResources(McpServer& server) {
                         "The templates MotionStudio ships with.", "application/json", viaApi("template.list")});
     server.addResource({"motionstudio://components", "components", "Component library",
                         "Components that can be inserted into a scene.", "application/json", viaApi("component.list")});
+    server.addResource({"motionstudio://presets/robots", "robot-presets", "Robot presets",
+                        "The Robot Builder's presets (robot_build).", "application/json", viaApi("robot.presets")});
+    server.addResource({"motionstudio://presets/humanoids", "humanoid-presets", "Humanoid presets",
+                        "The Humanoid Builder's presets (humanoid_build).", "application/json", viaApi("humanoid.presets")});
     server.addResource({"motionstudio://help", "help", "Guide topics",
                         "The topics of MotionStudio's built-in guide; read one as motionstudio://help/<id>.",
                         "application/json", viaApi("help.topics")});

@@ -712,8 +712,10 @@ std::vector<Tool> motionTools() {
             .arg("take", integer("The take id from take_start."), true),
         T("take_stop", "take.stop").set("motions")
             .title("Stop a take")
-            .desc("Ends a take and returns {rate, columns, rows} (t, the root's x y z rx ry rz, walking columns, then one per actuator).")
-            .arg("take", integer("The take id from take_start."), true),
+            .desc("Ends a take and returns {rate, columns, rows, kept?} (t, the root's x y z rx ry rz, walking columns, then one per actuator).")
+            .arg("take", integer("The take id from take_start."), true)
+            .arg("keep", str("Also keep it in the project as a motion clip with this name (Play Motion operations, clip_train)."))
+            .arg("replace", boolean("Overwrite a clip with that name.")),
         T("robot_play", "robot.play").set("motions").motion()
             .title("Play rows of motion")
             .desc("Plays rows like a take's: column t (s) is required; columns named after actuators set those joints; x y z rx ry rz "
@@ -725,6 +727,116 @@ std::vector<Tool> motionTools() {
             .arg("speed", num("× the recorded pace."))
             .arg("place", boolean("false: play the joints only."))
             .arg("wait", kWait),
+    };
+}
+
+std::vector<Tool> builderTools() {
+    const QJsonObject where = pose("Where it stands (mm, degrees) in the parent's frame or `frame`; default the origin.");
+    return {
+        T("robot_presets", "robot.presets").set("builders").readOnly()
+            .title("Robot presets")
+            .desc("The Robot Builder's presets: 6-axis arms, cobots, SCARAs, palletizers … {name, description, kind, axes, tool}."),
+        T("robot_spec_defs", "robot.specDefs").set("builders").readOnly()
+            .title("What a robot spec holds")
+            .desc("For a kind or a preset: its full spec (API units), the dimensions with symbol, meaning and range (mm), the axes "
+                  "with defaults (degrees, mm for sliding ones), styles, tools and colour schemes. Read it before robot_build with a spec.")
+            .arg("kind", str("", {"articulated", "scara", "palletizer"}))
+            .arg("preset", str("A preset's name (or part of it).")),
+        T("robot_build", "robot.build").set("builders")
+            .title("Build a robot")
+            .desc("Builds an industrial robot (with tool, actuators, a Home pose, gripper signals) from a preset and/or a spec, like "
+                  "Tools › Robot Builder. `spec` is laid over the preset: give only what changes ({dims: {a2: 600}, tool: \"suctionCup\", "
+                  "axes: [{min: -90, max: 90}], prefix: \"R\"}). Returns its object, actuators, tools and what it added.")
+            .arg("preset", str("A preset's name or part of it (\"6-axis\", \"SCARA\", \"palletizer\", \"cobot\"); robot_presets lists them."))
+            .arg("spec", object("Changes to the preset (see robot_spec_defs): kind, name, prefix, dims {key: mm}, axes [{min, max, speed, accel, home}], "
+                                "style, tool, scheme, linkScale, toolScale."))
+            .arg("name", str("The robot's name (its top object)."))
+            .arg("parent", str("Put it under this object.")).arg("position", where).arg("frame", kPlaceFrame),
+        T("humanoid_presets", "humanoid.presets").set("builders").readOnly()
+            .title("Humanoid presets").desc("The Humanoid Builder's presets: {name, description, base, height (mm), actuators}."),
+        T("humanoid_spec_defs", "humanoid.specDefs").set("builders").readOnly()
+            .title("What a humanoid spec holds")
+            .desc("The humanoid spec (of a preset or the default): dimensions (mm), the joint catalogue (key, group, what + does, "
+                  "defaults), bases, hands, styles, colour schemes.")
+            .arg("preset", str("A preset's name or part of it.")).arg("base", str("", {"legs", "pedestal"})),
+        T("humanoid_build", "humanoid.build").set("builders")
+            .title("Build a humanoid")
+            .desc("Builds a humanoid robot (legs that can walk, or an upper body on a pedestal; mitten, gripper or five-finger hands) "
+                  "from a preset and/or a spec, like Tools › Humanoid Builder. It faces +X. Without demo it gets only a Home pose.")
+            .arg("preset", str("A preset's name or part of it (\"Full-size\" …); humanoid_presets lists them."))
+            .arg("spec", object("Changes (see humanoid_spec_defs): base, hand, style, scheme, bulk, dims {key: mm}, "
+                                "joints {key: {enabled, min, max, home, speed, accel}}."))
+            .arg("name", str("Its name.")).arg("height", num("Scale it to this height, mm (300 … 3000)."))
+            .arg("demo", boolean("Also build demo poses (wave, bow …) and a looping demo sequence that runs on Play."))
+            .arg("parent", str("Put it under this object.")).arg("position", where).arg("frame", kPlaceFrame),
+        T("robot_analyze", "robot.analyze").set("builders").readOnly()
+            .title("Analyse a robot")
+            .desc("Workspace and kinematics of any robot: reach (mm from the base axis), height range, working volume (m³), base "
+                  "sweep, each axis's range, speed, 90° move time and DH parameters (a, alpha, d), and for the current pose its "
+                  "dexterity (0 = singular), manipulability and warnings (singularities, axes at limits).")
+            .arg("robot", kRobot, true).arg("tool", kTool)
+            .arg("samples", integer("Poses sampled (500 … 100000, default 8000); more is finer and slower.")),
+    };
+}
+
+std::vector<Tool> clipTools() {
+    const QJsonObject replace = boolean("Overwrite a clip with this name.");
+    const QJsonObject robotOpt = str("The robot it belongs to (default: the one the CSV names, else the one whose actuators fit its columns).");
+    return {
+        T("clip_add", "clip.add").set("motions")
+            .title("Add a motion clip")
+            .desc("Keeps a motion in the project as a clip (Motions tab), from rows like a take's (t in s, then actuator names in "
+                  "degrees / mm, optionally x y z rx ry rz) or CSV text. Play it with a Play Motion operation or train on it.")
+            .arg("name", str("Clip name."), true).arg("robot", robotOpt)
+            .arg("columns", array("Column names: t first.", str("")))
+            .arg("rows", array("Rows of numbers, one per column.", array("", num(""))))
+            .arg("csv", str("The take as CSV text instead of columns and rows."))
+            .arg("rate", num("Samples per second it was recorded at.")).arg("replace", replace),
+        T("clip_import", "clip.import").set("motions")
+            .title("Import a CSV clip")
+            .desc("Reads a take saved as CSV (by Record Values, a library's Recording.save, or your own program) into a clip.")
+            .arg("path", str("Absolute path of the .csv file."), true).arg("name", str("Clip name (default: the file's name)."))
+            .arg("robot", robotOpt).arg("replace", replace),
+        T("clip_get", "clip.get").set("motions").readOnly()
+            .title("Read a clip")
+            .desc("A clip or learned motion: robot, duration, columns (learned: its clips and joints); with rows: true, the data "
+                  "(a learned motion's clip is generated).")
+            .arg("name", str("Clip or learned motion."), true).arg("rows", boolean("Include the rows."))
+            
+            .arg("clip", str("For a learned motion: which of its clips (default: the first)."))
+            .arg("blendClip", str("For a learned motion: a second clip blended in."))
+            .arg("blend", num("0 … 1: how much of blendClip."))
+            .arg("duration", num("Seconds (default: the clip's own length)."))
+            .arg("rate", num("Rows per second (default 50).")),
+        T("clip_export", "clip.export").set("motions")
+            .title("Export a clip as CSV")
+            .desc("Writes a clip (or a learned motion's clip) as a CSV take.")
+            .arg("name", str("Clip or learned motion."), true).arg("path", str("Absolute path of the .csv to write."), true)
+            
+            .arg("clip", str("For a learned motion: which of its clips (default: the first)."))
+            .arg("blendClip", str("For a learned motion: a second clip blended in."))
+            .arg("blend", num("0 … 1: how much of blendClip."))
+            .arg("duration", num("Seconds (default: the clip's own length)."))
+            .arg("rate", num("Rows per second (default 50).")),
+        T("clip_generate", "clip.generate").set("motions")
+            .title("Generate a clip from a learned motion")
+            .desc("Makes a new clip from a learned motion: one of its clips at any length, or two blended.")
+            .arg("model", str("The learned motion."), true).arg("name", str("New clip's name."))
+            .arg("robot", str("Default: the model's robot."))
+            
+            .arg("clip", str("For a learned motion: which of its clips (default: the first)."))
+            .arg("blendClip", str("For a learned motion: a second clip blended in."))
+            .arg("blend", num("0 … 1: how much of blendClip."))
+            .arg("duration", num("Seconds (default: the clip's own length)."))
+            .arg("rate", num("Rows per second (default 50).")),
+        T("clip_train", "clip.train").set("motions").timeout(1800)
+            .title("Train a motion model")
+            .desc("Trains a learned motion (a small neural network, like Motions › Train…) on clips of one robot: it can then play "
+                  "each at any length or blend two (clip_generate, Play Motion). Answers when done: seconds (quick) to minutes (thorough).")
+            .arg("motions", array("Clip names (all of one robot).", str("")))
+            .arg("robot", str("Instead of motions: every clip of this robot."))
+            .arg("name", str("The learned motion's name.")).arg("quality", str("Passes: quick 150, standard 400 (default), thorough 1200.", {"quick", "standard", "thorough"}))
+            .arg("epochs", integer("Exact number of passes (10 … 20000) instead of quality.")),
     };
 }
 
@@ -740,7 +852,8 @@ const std::vector<std::pair<QString, QString>>& toolsets() {
         {"simulation", "Play, pause, reset, speed, wait"},
         {"robots", "Robots: joints, tool poses, joint and linear moves, motions"},
         {"walking", "Legged robots: walk, walk to, paths, footsteps"},
-        {"motions", "Takes: record and play motion"},
+        {"builders", "Build robots and humanoids from presets, analyse a robot's reach"},
+        {"motions", "Takes and clips: record, play, import, export, train motion models"},
     };
     return s;
 }
@@ -753,7 +866,7 @@ const QStringList& methodsWithoutTool() {
 std::vector<Tool> apiTools() {
     std::vector<Tool> all;
     for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), readTools(), editTools(), simulationTools(),
-                       robotTools(), walkingTools(), motionTools()})
+                       robotTools(), walkingTools(), motionTools(), builderTools(), clipTools()})
         for (Tool& t : group) all.push_back(std::move(t));
     return all;
 }
