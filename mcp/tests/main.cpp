@@ -1,6 +1,7 @@
 // Tests for the MCP server: the protocol, the tool catalog, calls through an
 // in-process robot API, and the stdio program end to end (with a headless
 // motionstudio-server). Run: ./build/McpTests [name-filter]; exit 0 = passed.
+#include "src/AppHost.h"
 #include "src/LocalBackend.h"
 #include "src/McpServer.h"
 #include "src/Resources.h"
@@ -15,6 +16,8 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -293,6 +296,146 @@ TEST(mcpResourcesAndPrompts) {
 }
 
 // The stdio program, end to end: it starts a headless engine and drives it
+namespace {
+struct HttpReply {
+    int status = 0;
+    QHash<QByteArray, QByteArray> headers;
+    QByteArray body;
+};
+
+// One HTTP request on its own connection; reads until the answer is complete
+// (Content-Length) or the server closes (an SSE stream)
+HttpReply http(quint16 port, const QByteArray& method, const QByteArray& body = {},
+               const QList<QPair<QByteArray, QByteArray>>& headers = {}, const QByteArray& path = "/mcp") {
+    QTcpSocket s;
+    s.connectToHost(QHostAddress::LocalHost, port);
+    HttpReply r;
+    QElapsedTimer t;
+    t.start();
+    while (s.state() != QAbstractSocket::ConnectedState && t.elapsed() < 3000) QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+    QByteArray req = method + " " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\n";
+    for (const auto& [k, v] : headers) req += k + ": " + v + "\r\n";
+    s.write(req + "\r\n" + body);
+    QByteArray buf;
+    while (t.elapsed() < 30000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
+        buf += s.readAll();
+        const qsizetype end = buf.indexOf("\r\n\r\n");
+        if (end >= 0) {
+            const QList<QByteArray> lines = buf.left(end).split('\n');
+            r.status = lines.value(0).split(' ').value(1).toInt();
+            for (int i = 1; i < lines.size(); ++i) {
+                const qsizetype c = lines[i].indexOf(':');
+                if (c > 0) r.headers[lines[i].left(c).trimmed().toLower()] = lines[i].mid(c + 1).trimmed();
+            }
+            if (r.headers.contains("content-length")) {
+                const qsizetype n = r.headers["content-length"].toLongLong();
+                if (buf.size() >= end + 4 + n) { r.body = buf.mid(end + 4, n); return r; }
+            } else if (s.state() != QAbstractSocket::ConnectedState) {
+                r.body = buf.mid(end + 4);
+                return r;
+            }
+        }
+    }
+    return r;
+}
+
+QJsonObject jsonOf(const QByteArray& b) { return QJsonDocument::fromJson(b).object(); }
+QByteArray rpc(int id, const QString& method, const QJsonObject& params = {}) {
+    QJsonObject m{{"jsonrpc", "2.0"}, {"method", method}, {"params", params}};
+    if (id) m["id"] = id;
+    return QJsonDocument(m).toJson(QJsonDocument::Compact);
+}
+} // namespace
+
+TEST(mcpHttpSessionsJsonSseAndSecurity) {
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer api(&g, &sim);
+    robot::build(g, robot::defaultSpec(robot::Kind::Articulated));
+    sim.setSpeedFactor(20);
+    AppHost host(&api);
+    QTcpServer probe;
+    probe.listen(QHostAddress::LocalHost, 0);
+    const quint16 port = probe.serverPort();
+    probe.close();
+    CHECK(host.start(port));
+    CHECK(host.url() == QString("http://127.0.0.1:%1/mcp").arg(port));
+    const QList<QPair<QByteArray, QByteArray>> json{{"Content-Type", "application/json"}, {"Accept", "application/json, text/event-stream"}};
+
+    // initialize starts a session
+    HttpReply r = http(port, "POST", rpc(1, "initialize", {{"protocolVersion", "2025-06-18"}, {"capabilities", QJsonObject{}},
+                                                         {"clientInfo", QJsonObject{{"name", "http-test"}, {"version", "1"}}}}), json);
+    CHECK(r.status == 200);
+    const QByteArray sid = r.headers.value("mcp-session-id");
+    CHECK(!sid.isEmpty());
+    CHECK(jsonOf(r.body).value("result").toObject().value("protocolVersion").toString() == "2025-06-18");
+    CHECK(host.sessionCount() == 1);
+    auto withSession = json + QList<QPair<QByteArray, QByteArray>>{{"Mcp-Session-Id", sid}, {"MCP-Protocol-Version", "2025-06-18"}};
+    CHECK(http(port, "POST", rpc(0, "notifications/initialized"), withSession).status == 202);
+
+    // Plain JSON answers
+    r = http(port, "POST", rpc(2, "tools/list"), withSession);
+    CHECK(r.status == 200 && r.headers.value("content-type") == "application/json");
+    const QJsonArray tools = jsonOf(r.body).value("result").toObject().value("tools").toArray();
+    bool status = false;
+    for (const QJsonValue& t : tools) status |= t.toObject().value("name").toString() == "studio_status";
+    CHECK(status && tools.size() > 100);
+    r = http(port, "POST", rpc(3, "tools/call", {{"name", "studio_status"}, {"arguments", QJsonObject{}}}), withSession);
+    const QJsonObject st = jsonOf(r.body).value("result").toObject().value("structuredContent").toObject();
+    CHECK(st.value("connected").toBool() && st.value("scene").toObject().value("objects").toInt() > 5);
+
+    // With a progress token: an SSE stream with progress, then the answer
+    const QString robotName = ApiServer::findRobots(g).front().name;
+    r = http(port, "POST", rpc(4, "tools/call", {{"name", "robot_move_joints"},
+                                                 {"arguments", QJsonObject{{"robot", robotName}, {"joints", QJsonObject{{"A1", 30}}}}},
+                                                 {"_meta", QJsonObject{{"progressToken", "p1"}}}}), withSession);
+    CHECK(r.status == 200 && r.headers.value("content-type") == "text/event-stream");
+    const QList<QByteArray> events = r.body.split('\n');
+    int progress = 0;
+    QJsonObject final;
+    for (const QByteArray& line : events) {
+        if (!line.startsWith("data: ")) continue;
+        const QJsonObject m = jsonOf(line.mid(6));
+        if (m.value("method").toString() == "notifications/progress") ++progress;
+        if (m.value("id").toInt() == 4) final = m;
+    }
+    CHECK(progress >= 1);
+    CHECK(!final.value("result").toObject().value("isError").toBool());
+
+    // Mistakes and refusals
+    CHECK(http(port, "POST", rpc(5, "tools/list"), json).status == 400);                                       // no session
+    CHECK(http(port, "POST", rpc(5, "tools/list"), json + QList<QPair<QByteArray, QByteArray>>{{"Mcp-Session-Id", "nope"}}).status == 404);
+    CHECK(http(port, "GET", {}, withSession).status == 405);
+    CHECK(http(port, "POST", rpc(6, "tools/list"), withSession, "/other").status == 404);
+    CHECK(http(port, "POST", "[1,2]", withSession).status == 400);
+    CHECK(http(port, "POST", rpc(7, "tools/list"), withSession + QList<QPair<QByteArray, QByteArray>>{{"Origin", "http://evil.example"}}).status == 403);
+    r = http(port, "POST", rpc(8, "tools/list"), withSession + QList<QPair<QByteArray, QByteArray>>{{"Origin", "http://localhost:6274"}});
+    CHECK(r.status == 200 && r.headers.value("access-control-allow-origin") == "http://localhost:6274");
+    CHECK(http(port, "OPTIONS", {}, {{"Origin", "http://localhost:6274"}}).status == 204);
+    CHECK(http(port, "POST", rpc(9, "ping"), json + QList<QPair<QByteArray, QByteArray>>{{"Mcp-Session-Id", sid}, {"MCP-Protocol-Version", "1999-01-01"}}).status == 400);
+
+    // Toolsets apply to open sessions
+    host.setToolsets({"objects"});
+    r = http(port, "POST", rpc(10, "tools/list"), withSession);
+    CHECK(jsonOf(r.body).value("result").toObject().value("tools").toArray().size() < 30);
+    host.setToolsets({});
+
+    // DELETE ends the session
+    CHECK(http(port, "DELETE", {}, withSession).status == 200);
+    CHECK(host.sessionCount() == 0);
+    CHECK(http(port, "POST", rpc(11, "tools/list"), withSession).status == 404);
+
+    // A token
+    host.stop();
+    CHECK(host.start(port, QHostAddress::LocalHost, "s3cret"));
+    const QByteArray init = rpc(1, "initialize", {{"protocolVersion", "2025-06-18"}, {"capabilities", QJsonObject{}},
+                                                   {"clientInfo", QJsonObject{{"name", "t"}, {"version", "1"}}}});
+    CHECK(http(port, "POST", init, json).status == 401);
+    CHECK(http(port, "POST", init, json + QList<QPair<QByteArray, QByteArray>>{{"Authorization", "Bearer s3cret"}}).status == 200);
+    host.stop();
+}
+
 TEST(mcpStdioEndToEnd) {
     QProcess p;
     p.setProgram(QString(MS_BUILD_DIR) + "/motionstudio-mcp");

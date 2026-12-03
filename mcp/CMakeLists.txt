@@ -33,7 +33,8 @@ if(WIN32)
 endif()
 
 # The robot API in the same process (the app's HTTP endpoint, the tests)
-add_library(MotionStudioMcpLocal STATIC src/LocalBackend.cpp)
+add_library(MotionStudioMcpLocal STATIC src/LocalBackend.cpp src/HttpTransport.cpp src/AppHost.cpp)
+set_target_properties(MotionStudioMcpLocal PROPERTIES AUTOMOC ON)
 motionstudio_target_options(MotionStudioMcpLocal)
 target_link_libraries(MotionStudioMcpLocal PUBLIC MotionStudioMcp MotionStudioCore)
 
