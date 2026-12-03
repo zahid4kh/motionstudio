@@ -53,7 +53,7 @@ QString Session::findProgram(const QString& explicitPath, const QString& baseNam
 
 QString Session::appProgram() const {
     QString p = findProgram(m_opt.appPath, "MotionStudio");
-    if (p.isEmpty()) p = QStandardPaths::findExecutable("motionstudio");   // the Debian package's name
+    if (p.isEmpty()) p = QStandardPaths::findExecutable("motionstd");   // the Debian packages' launcher
     return p;
 }
 QString Session::serverProgram() const { return findProgram(m_opt.serverPath, "motionstudio-server"); }
