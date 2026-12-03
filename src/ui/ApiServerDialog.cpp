@@ -60,8 +60,8 @@ QString pythonCode(const Example& e) {
         {QString("    robot = studio.robot(%1)").arg(quote(e.robot)), ""}};
     if (!e.tool.isEmpty()) l.push_back({QString("    tool = robot.tool(%1)").arg(quote(e.tool)), "one of its tools"});
     l.push_back({QString("    print(%1.pose())").arg(t), "mm and degrees, Y up"});
-    l.push_back({QString("    %1.move_by(y=50)").arg(t), "50 mm up in a straight line"});
-    l.push_back({QString("    %1.move_by(y=-50, speed=100)").arg(t), "and back down at 100 mm/s"});
+    l.push_back({QString("    %1.move_by(y=-50)").arg(t), "50 mm down in a straight line"});
+    l.push_back({QString("    %1.move_by(y=50, speed=100)").arg(t), "and back up at 100 mm/s"});
     l.push_back({QString("    robot.move_joints(%1=30)").arg(e.joint), "a joint move, in degrees"});
     l.push_back({"    robot.home()", ""});
     if (!e.walker.isEmpty()) {
@@ -86,8 +86,8 @@ QString cppCode(const Example& e) {
         {QString("    auto robot = studio.robot(%1);").arg(quote(e.robot)), ""}};
     if (!e.tool.isEmpty()) l.push_back({QString("    auto tool = robot.tool(%1);").arg(quote(e.tool)), "one of its tools"});
     l.push_back({QString("    std::cout << %1.pose() << \"\\n\";").arg(t), "mm and degrees, Y up"});
-    l.push_back({QString("    %1.moveBy(ms::Target().y(50));").arg(t), "50 mm up in a straight line"});
-    l.push_back({QString("    %1.moveBy(ms::Target().y(-50), {.speed = 100});").arg(t), "and back down at 100 mm/s"});
+    l.push_back({QString("    %1.moveBy(ms::Target().y(-50));").arg(t), "50 mm down in a straight line"});
+    l.push_back({QString("    %1.moveBy(ms::Target().y(50), {.speed = 100});").arg(t), "and back up at 100 mm/s"});
     l.push_back({QString("    robot.moveJoints({{\"%1\", 30}});").arg(e.joint), "a joint move, in degrees"});
     l.push_back({"    robot.home();", ""});
     if (!e.walker.isEmpty()) {
@@ -112,8 +112,8 @@ QString kotlinCode(const Example& e) {
         {QString("    val robot = studio.robot(%1)").arg(quote(e.robot)), ""}};
     if (!e.tool.isEmpty()) l.push_back({QString("    val tool = robot.tool(%1)").arg(quote(e.tool)), "one of its tools"});
     l.push_back({QString("    println(%1.pose())").arg(t), "mm and degrees, Y up"});
-    l.push_back({QString("    %1.moveBy(y = 50)").arg(t), "50 mm up in a straight line"});
-    l.push_back({QString("    %1.moveBy(y = -50, speed = 100)").arg(t), "and back down at 100 mm/s"});
+    l.push_back({QString("    %1.moveBy(y = -50)").arg(t), "50 mm down in a straight line"});
+    l.push_back({QString("    %1.moveBy(y = 50, speed = 100)").arg(t), "and back up at 100 mm/s"});
     l.push_back({QString("    robot.moveJoints(\"%1\" to 30)").arg(e.joint), "a joint move, in degrees"});
     l.push_back({"    robot.home()", ""});
     if (!e.walker.isEmpty()) {
