@@ -908,3 +908,5 @@ with the installed build:
   tests needs `D:\occt\7.9.3\bin` on PATH (session only; no DLLs copied).
 - `windows.h` (pulled in by OCCT headers) defines `far` and `near` as empty
   macros: never use them as identifiers.
+- The app sets the AppUserModelID `MotionStudio.MotionStudio`; the installer's
+  Start menu shortcut must carry the same (`AppUserModelID:` in Inno's `[Icons]`).

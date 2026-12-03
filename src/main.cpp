@@ -7,6 +7,9 @@
 #include "ui/Theme.h"
 
 #ifdef Q_OS_WIN
+#include <windows.h>
+#include <shobjidl.h>
+
 // Hybrid-GPU laptops: ask the NVIDIA and AMD drivers for the discrete GPU,
 // or the viewport runs on the integrated one.
 extern "C" {
@@ -16,6 +19,10 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance = 1;
 #endif
 
 int main(int argc, char* argv[]) {
+#ifdef Q_OS_WIN
+    // One identity for the taskbar, pinned shortcuts and the installer's Start menu entry
+    SetCurrentProcessExplicitAppUserModelID(L"MotionStudio.MotionStudio");
+#endif
     QSurfaceFormat fmt;
     fmt.setVersion(3, 3);
     fmt.setProfile(QSurfaceFormat::CoreProfile);
