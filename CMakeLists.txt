@@ -256,6 +256,7 @@ endif()
 set(SOURCES
     src/main.cpp
     src/MainWindow.cpp
+    src/MainWindowApi.cpp
     src/viewport/Camera.cpp
     src/viewport/Viewport.cpp
     src/viewport/LightingPanel.cpp
@@ -270,8 +271,8 @@ set(SOURCES
     src/ui/Theme.cpp
     src/ui/Island.cpp
     src/ui/TimelineBar.cpp
-    src/ui/ValueRecorder.cpp
     src/ui/VideoExport.cpp
+    src/ui/ValueRecorder.cpp
     src/ui/ModbusDialog.cpp
     src/ui/OpcUaDialog.cpp
     src/ui/StepSupportDialog.cpp

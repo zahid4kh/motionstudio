@@ -43,6 +43,16 @@ public:
     Camera::Projection projection() const { return m_camera.projection(); }
     // Frames every object, keeping the view direction
     void fitAll();
+    // For the robot API: jump (no animation) to a named view — front, back,
+    // top, bottom, left, right, home — framing the scene; false for an
+    // unknown name
+    bool lookFrom(const QString& view);
+    // Frames a world box, keeping the view direction
+    void frameBox(const QVector3D& lo, const QVector3D& hi);
+    // After changing camera() directly
+    void applyCamera();
+    const SectionPlane& section() const { return m_section; }
+    void setSection(const SectionPlane& plane);
 
     // Renders the scene offscreen at `size` pixels (any size, independent of
     // the widget's), multisampled, for video export: the current camera

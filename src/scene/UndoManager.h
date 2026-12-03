@@ -30,6 +30,10 @@ public:
 
     bool canUndo() const { return !m_undoStack.empty(); }
     bool canRedo() const { return !m_redoStack.empty(); }
+    int  undoCount() const { return int(m_undoStack.size()); }
+    int  redoCount() const { return int(m_redoStack.size()); }
+    // Makes an edit still being coalesced its own undo step now
+    void flush();
 
 public slots:
     void undo();

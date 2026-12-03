@@ -397,13 +397,7 @@ Viewport::Viewport(SceneGraph* scene, QWidget* parent)
                                                               m_btnSection->height() + 6)));
         m_sectionPanel->show();
     });
-    connect(m_sectionPanel, &SectionPanel::planeChanged, this, [this](const SectionPlane& p){
-        m_section = p;
-        m_btnSection->setProperty("active", p.enabled);
-        m_btnSection->setIcon(Theme::icon("scissors", p.enabled ? Theme::Tint::OnAccent : Theme::Tint::Text));
-        Theme::repolish(m_btnSection);
-        update();
-    });
+    connect(m_sectionPanel, &SectionPanel::planeChanged, this, &Viewport::setSection);
     m_btnLight = new QPushButton(Theme::icon("lightbulb"), "Lighting", this);
     m_btnLight->setObjectName("viewButton");
     m_btnLight->setToolTip("Adjust the viewport lighting for the current theme");
@@ -587,6 +581,43 @@ void Viewport::fitAll() {
     m_viewAnimation->stop();
     frameScene(&m_camera);
     cameraChanged();
+}
+
+bool Viewport::lookFrom(const QString& view) {
+    const QString v = view.toLower();
+    QQuaternion r;
+    if (v == "front") r = Camera::lookRotation({0, 0, 1}, {0, 1, 0});
+    else if (v == "back") r = Camera::lookRotation({0, 0, -1}, {0, 1, 0});
+    else if (v == "top") r = Camera::lookRotation({0, 1, 0}, {0, 0, -1});
+    else if (v == "bottom") r = Camera::lookRotation({0, -1, 0}, {0, 0, 1});
+    else if (v == "right" || v == "side") r = Camera::lookRotation({1, 0, 0}, {0, 1, 0});
+    else if (v == "left") r = Camera::lookRotation({-1, 0, 0}, {0, 1, 0});
+    else if (v == "home" || v == "iso") r = Camera::homeRotation();
+    else return false;
+    m_viewAnimation->stop();
+    m_camera.setRotation(r);
+    frameScene(&m_camera);
+    cameraChanged();
+    return true;
+}
+
+void Viewport::frameBox(const QVector3D& lo, const QVector3D& hi) {
+    m_viewAnimation->stop();
+    m_camera.frame((lo + hi) / 2, std::max(0.01f, (hi - lo).length() / 2));
+    cameraChanged();
+}
+
+void Viewport::applyCamera() {
+    m_viewAnimation->stop();
+    cameraChanged();
+}
+
+void Viewport::setSection(const SectionPlane& p) {
+    m_section = p;
+    m_btnSection->setProperty("active", p.enabled);
+    m_btnSection->setIcon(Theme::icon("scissors", p.enabled ? Theme::Tint::OnAccent : Theme::Tint::Text));
+    Theme::repolish(m_btnSection);
+    update();
 }
 
 void Viewport::frameScene(Camera* camera) const {

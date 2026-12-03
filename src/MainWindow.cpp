@@ -275,6 +275,7 @@ void MainWindow::buildViewMenu() {
     // views. An app-wide preference, remembered like the theme.
     auto* projections = view->addMenu(Theme::icon("box"), "&Projection");
     auto* projectionGroup = new QActionGroup(projections);
+    m_projectionGroup = projectionGroup;
     const bool perspective = QSettings("MotionStudio", "MotionStudio")
                                  .value("viewport/projection").toString() == "perspective";
     m_viewport->setProjection(perspective ? Camera::Projection::Perspective : Camera::Projection::Orthographic);
@@ -292,6 +293,7 @@ void MainWindow::buildViewMenu() {
         a->setStatusTip(m.tip);
         a->setCheckable(true);
         a->setChecked(m_viewport->projection() == m.projection);
+        a->setData(QString(m.key));
         projectionGroup->addAction(a);
     }
     projections->setToolTipsVisible(true);
@@ -892,6 +894,7 @@ void MainWindow::buildStatusBar() {
     connect(m_api, &ApiServer::ioChanged, this, [this] { updateModbusLabel(); updateOpcUaLabel(); });
     connect(m_api, &ApiServer::clientsChanged, this, &MainWindow::updateApiLabel);
     connect(m_api, &ApiServer::statusMessage, this, [this](const QString& text){ showStatus(text); });
+    registerApiMethods();
     // Programs that build scenes: they never throw away unsaved work unasked
     m_api->setUnsavedCheck([this]{ return m_dirty; });
     connect(m_api, &ApiServer::projectReplaced, this, [this](const QString& path){

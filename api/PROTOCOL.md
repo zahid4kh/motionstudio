@@ -249,6 +249,29 @@ Notes:
 | `help.topics` | — | `[{id, title}]` |
 | `help.get` | `topic` | `{topic, markdown}` |
 
+### The app window: view, selection, undo, panels, video
+
+These need the MotionStudio app; `motionstudio-server` answers them with `not_available` (except `selection.*`).
+
+| Method | Params | Result |
+|---|---|---|
+| `view.screenshot` | `width?`, `height?` (pixels; default the view's shape, at most 1280 wide), `fit?` (frame the whole scene), `path?`, `inline?` | `{width, height, mimeType: "image/png", data?: base64, path?}`; with `path` the PNG is saved and `data` left out unless `inline` |
+| `view.camera` | any of `target`, `eye`, `direction`, `up`, `distance` (mm), `projection` | `{target, distance, eye, direction, up, projection}` |
+| `view.fit` | `object?` or `objects?` (with everything below them); none: the whole scene | the camera |
+| `view.preset` | `view`: `front` (along −Z), `back`, `top`, `bottom`, `right` (along −X), `left`, `home` | the camera |
+| `view.projection` | `projection?`: `orthographic`, `perspective` | the camera |
+| `view.section` | any of `enabled`, `axis` (`x`, `y`, `z`), `position` (mm, world), `flip` | `{enabled, axis, position, flip}` |
+| `selection.get` | — | `{object}` (as `object.get`, or null) |
+| `selection.set` | `object` (null: none) | `{object}` |
+| `edit.undo` / `edit.redo` | `steps?` (default 1) | `{undo, redo, unsaved, file, undone / redone}` |
+| `edit.history` | — | `{undo, redo, unsaved, file}` |
+| `app.panel` | `panel?` (`hierarchy`, `properties`, `automation`, `opcuaClient`), `visible?` | `{hierarchy, properties, automation, opcuaClient}`: which are open |
+| `video.export` | `path`, `format?` (`mp4`, `gif`, `png` = a folder of frames; default from the extension), `fps?`, `width?`, `height?` (default 1920 × 1080), `fit?` (default true), `from?`, `to?` (s) | `{path, format, frames, width, height, fps}` |
+
+- Screenshots and videos leave out the selection, hover and gizmo. Camera changes jump without animating, so a screenshot right after shows them.
+- Undo and redo take back whole edits, the user's and programs' alike, and are refused while simulating (`simulation_active`).
+- `video.export` renders the recorded run (see `timeline.info`) and needs ffmpeg for MP4 and GIF; it answers when the file is written.
+
 ### External I/O: Modbus and OPC UA
 
 | Method | Params | Result |

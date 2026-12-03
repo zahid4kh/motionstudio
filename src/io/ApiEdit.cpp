@@ -479,3 +479,17 @@ QJsonValue ApiServer::componentInsert(const QJsonObject& p, Call&) {
     o["component"] = e->name;
     return o;
 }
+
+// ── Selection ────────────────────────────────────────────────────────────────
+
+QJsonValue ApiServer::selectionGet(const QJsonObject&, Call&) {
+    const int id = m_scene->selectedObjectId();
+    if (!m_scene->getObject(id)) return QJsonObject{{"object", QJsonValue()}};
+    return QJsonObject{{"object", objectInfo(id)}};
+}
+
+QJsonValue ApiServer::selectionSet(const QJsonObject& p, Call& c) {
+    const int id = objectOrNull(p, "object");
+    m_scene->selectObject(id);
+    return selectionGet(p, c);
+}

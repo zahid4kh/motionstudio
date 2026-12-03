@@ -110,6 +110,12 @@ void UndoManager::commitCheckpoint() {
     emit historyChanged();
 }
 
+void UndoManager::flush() {
+    if (!m_coalesceTimer.isActive()) return;
+    m_coalesceTimer.stop();
+    commitCheckpoint();
+}
+
 void UndoManager::undo() {
     m_coalesceTimer.stop();
     commitCheckpoint();

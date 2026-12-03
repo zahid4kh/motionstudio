@@ -396,6 +396,8 @@ const std::map<QString, ApiServer::Handler>& ApiServer::handlers() {
         {"take.stop",         &ApiServer::takeStop},
         {"take.status",       &ApiServer::takeStatus},
         {"robot.presets",     &ApiServer::robotPresets},
+        {"selection.get",     &ApiServer::selectionGet},
+        {"selection.set",     &ApiServer::selectionSet},
         {"modbus.status",     &ApiServer::modbusStatus},
         {"modbus.start",      &ApiServer::modbusStart},
         {"modbus.stop",       &ApiServer::modbusStop},

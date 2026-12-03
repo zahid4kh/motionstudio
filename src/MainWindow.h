@@ -84,6 +84,8 @@ private:
     void updateOpcUaLabel();
     void openRobotApi();
     void openStepSupport();
+    // The robot API's app-only methods: view, undo, panels, video (MainWindowApi.cpp)
+    void registerApiMethods();
     void updateApiLabel();
     void buildStatusBar();
     void buildPanelToggles();
@@ -130,6 +132,7 @@ private:
     QAction* m_undoAction = nullptr;
     QAction* m_redoAction = nullptr;
     QAction* m_assembleAction = nullptr;
+    class QActionGroup* m_projectionGroup = nullptr;   // View › Projection
 
     QLabel*  m_timeLabel   = nullptr;
     QTimer   m_statusTimer;

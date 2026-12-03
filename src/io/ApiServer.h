@@ -281,6 +281,8 @@ private:
     QJsonValue  sceneExport(const QJsonObject& p, Call& c);
     QJsonValue  templateOpen(const QJsonObject& p, Call& c);
     QJsonValue  componentInsert(const QJsonObject& p, Call& c);
+    QJsonValue  selectionGet(const QJsonObject& p, Call& c);
+    QJsonValue  selectionSet(const QJsonObject& p, Call& c);
     // A walk request for the robot in `p` with the gait options in `p`
     // Builders, analysis and motion clips (ApiRobots.cpp)
     QJsonObject placeBuilt(SceneGraph& built, const QJsonObject& p);

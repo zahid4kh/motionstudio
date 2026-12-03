@@ -4040,6 +4040,24 @@ TEST(apiServerRunsModbusAndOpcUa) {
 #endif
 }
 
+TEST(apiServerSelectsAndLeavesAppMethodsToTheApp) {
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer server(&g, &sim);
+    PeerClient c(server);
+    CHECK(result(c.call("selection.get")).value("object").isNull());
+    CHECK(result(c.call("object.add", {{"type", "box"}, {"name", "Crate"}})).value("name").toString() == "Crate");
+    QJsonObject r = result(c.call("selection.set", {{"object", "Crate"}}));
+    CHECK(r.value("object").toObject().value("name").toString() == "Crate");
+    CHECK(g.getObject(g.selectedObjectId())->name == "Crate");
+    CHECK(result(c.call("selection.set", {{"object", QJsonValue()}})).value("object").isNull());
+    // Without the app window these answer not_available
+    for (const QString& m : ApiServer::appMethods()) CHECK(errorCode(c.call(m)) == "not_available");
+    // The app registers its own
+    server.registerMethod("view.preset", [](ApiServer*, const QJsonObject&, ApiServer::Call&) { return QJsonValue(QJsonObject{{"ok", true}}); });
+    CHECK(result(c.call("view.preset")).value("ok").toBool());
+}
+
 TEST(apiServerAnswersOverTcp) {
     SceneGraph g;
     const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));
