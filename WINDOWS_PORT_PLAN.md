@@ -17,8 +17,12 @@ moved.
 - **Never push** and never merge into `main`. The owner pushes and merges.
 - **Linux must keep working.** Every change must still build and pass the tests
   on Linux (GCC, Qt 6.4.2, OCCT 7.6.3, MuJoCo 3.10.0). Put Windows-only code
-  under `#ifdef Q_OS_WIN` / `if(WIN32)`. Don't use Qt APIs newer than 6.4
-  unguarded: Linux has Qt 6.4.2.
+  under `#ifdef Q_OS_WIN` / `if(WIN32)`.
+- **Two Qt versions.** Windows has **Qt 6.11.3**, Linux has **Qt 6.4.2**. Code
+  that compiles on Windows can still fail on Linux. Any API added after 6.4
+  must sit behind `#if QT_VERSION >= QT_VERSION_CHECK(6, x, 0)` with a 6.4
+  fallback. Fix deprecation warnings from 6.11 in a way that still compiles on
+  6.4; don't just silence them.
 - **Everything happens inside the app.** The owner must never need an external
   tool to use a feature. No "install X from the web and put it on PATH" for end
   users. Build-time developer tools are fine.
@@ -165,8 +169,21 @@ Ask the owner before installing anything. Suggested set:
       `.gitattributes` (commit `0a028f6`) pins line endings.
 - [ ] Python 3.11+ from python.org, ticking "Add to PATH" (open62541 needs it
       at configure; the API tests need it).
-- [ ] Qt 6.8 LTS, **MSVC 2022 64-bit**, via the Qt Online Installer. Also tick
-      **Qt SVG** (needed at run time, see §2.15). Note the path, e.g. `C:\Qt\6.8.3\msvc2022_64`.
+- [x] **Qt 6.11.3 is already installed under `D:\Qt`.** Find the MSVC kit
+      folder (most likely `D:\Qt\6.11.3\msvc2022_64`; check it contains
+      `bin\qmake.exe` and `lib\cmake\Qt6\Qt6Config.cmake`) and use it
+      everywhere: `CMAKE_PREFIX_PATH`, `run.ps1`, `package.ps1`, CI. Don't
+      hard-code it in committed files. Read it from an env var
+      (`MS_QT_DIR`, defaulting to `D:\Qt\6.11.3\msvc2022_64` only in the
+      local, uncommitted `CMakeUserPresets.json`).
+  - [ ] Check the kit is the **MSVC x64** one, not MinGW or ARM64. If only a
+        MinGW kit is there, stop and ask the owner to add the MSVC 2022 64-bit
+        component with the Qt Maintenance Tool (`D:\Qt\MaintenanceTool.exe`).
+  - [ ] Check that **Qt SVG** is installed (`D:\Qt\6.11.3\msvc2022_64\lib\cmake\Qt6Svg`);
+        it's needed at run time (§2.15). If missing, ask the owner to add it
+        with the Maintenance Tool.
+  - [ ] Qt's own CMake and Ninja under `D:\Qt\Tools\` work too, if VS's
+        aren't on PATH.
 - [ ] MuJoCo 3.10.0 for Windows (`mujoco-3.10.0-windows-x86_64.zip` from
       github.com/google-deepmind/mujoco/releases), extracted to
       `%USERPROFILE%\mujoco-3.10.0`. It has `bin\mujoco.dll`, `lib\mujoco.lib`
@@ -187,7 +204,9 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
 - [ ] **`CMakePresets.json`** (committed). Two presets:
   - `windows-release`: Ninja, `RelWithDebInfo`, `build/` (single-config, so the
     outputs stay at `build\MotionStudio.exe` where the API tests expect them);
-    cache `CMAKE_PREFIX_PATH` from the env var `QTDIR`.
+    cache `CMAKE_PREFIX_PATH` from the env var `MS_QT_DIR` (on this laptop
+    `D:\Qt\6.11.3\msvc2022_64`, set in an uncommitted
+    `CMakeUserPresets.json`; add that file to `.gitignore`).
   - `linux-release`: mirrors `run.sh`.
 
   Keep presets optional: plain `cmake -B build` must keep working on Linux.
@@ -313,7 +332,12 @@ Each item is its own commit. Where the owner must look, give them a click list.
       `DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE /*20*/, …)` on
       every top-level window: an application event filter on `QEvent::Show`
       for windows, plus re-apply on `Theme::notifier()->changed`. Link
-      `dwmapi`. Floating docks and dialogs too.
+      `dwmapi`. Floating docks and dialogs too. First try the Qt way instead:
+      Qt ≥ 6.8 has `QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark/Light)`,
+      which also sets the Windows title bar. Call it from `Theme::apply` behind
+      `QT_VERSION_CHECK(6, 8, 0)`, and keep the DWM call only if it isn't
+      enough. Check that it doesn't fight the Fusion palette that `Theme`
+      sets.
 - [ ] **Server console.** In `motionstudio-server`'s `main` under `Q_OS_WIN`,
       `SetConsoleOutputCP(CP_UTF8)`, so `›`/`×` print correctly.
 - [ ] **Paths.** Test projects and STEP files in folders with spaces and
@@ -701,7 +725,7 @@ with the installed build:
 | Windows | |
 | Visual Studio / MSVC toolset | |
 | CMake / Ninja | |
-| Qt | |
+| Qt | 6.11.3 MSVC 2022 x64, `D:\Qt` (confirm the kit folder) |
 | Python | |
 | MuJoCo | 3.10.0 |
 | OCCT (pinned tag) | |
