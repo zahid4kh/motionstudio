@@ -387,7 +387,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       ask the first time. Say so in the server dialogs' hint text (Robot API,
       Modbus, OPC UA) when `Q_OS_WIN`, and in help `io.md`/`opcua.md`/`api.md`.
       Fix the "port 502 needs admin on Linux" line: Windows doesn't need it.
-- [ ] **Dark title bar** follows the app theme. Under `Q_OS_WIN`, set
+- [x] **Dark title bar** follows the app theme. Under `Q_OS_WIN`, set
       `DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE /*20*/, …)` on
       every top-level window: an application event filter on `QEvent::Show`
       for windows, plus re-apply on `Theme::notifier()->changed`. Link
@@ -926,3 +926,9 @@ with the installed build:
   unchanged (plain `QTcpServer::listen`; `portHasListener` is false there).
 - This laptop's Autodesk Identity Manager listens on 5885 and 5886: don't
   use those ports in tests.
+- Title bars follow the theme through `styleHints()->setColorScheme` (Qt ≥
+  6.8, in `applyLook`, before the palette); no DWM call was needed. Checked
+  dark and light, main window. Qt 6.4 builds keep the system's title bar.
+- Qt 6.11's stylesheet style gives a `NoButtons` spin box a 1 px edit field,
+  so its text vanishes (Properties' XYZ fields were empty). The XYZ fields
+  keep their buttons and the stylesheet shrinks them to 0 (`compact="true"`).

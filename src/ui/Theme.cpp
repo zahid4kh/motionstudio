@@ -13,6 +13,7 @@
 #include <QSettings>
 #include <QStyle>
 #include <QStyleFactory>
+#include <QStyleHints>
 #include <QWidget>
 #include <algorithm>
 
@@ -378,6 +379,12 @@ QPalette palette() {
 }
 
 void applyLook() {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    // Also turns the Windows title bars dark or light. Set first: a change of
+    // scheme can reset the palette, which ours then replaces.
+    QGuiApplication::styleHints()->setColorScheme(
+        Theme::colors().dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+#endif
     QApplication::setPalette(palette());
     qApp->setStyleSheet(styleSheet());
 }
