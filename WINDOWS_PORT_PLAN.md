@@ -799,7 +799,7 @@ Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
       (`TimelineBar.cpp:117`) offers "Download ffmpeg (NN MB) for MP4 and GIF"
       instead of "Install ffmpeg". Look in the components folder before
       `PATH`.
-- [ ] **API libraries on Windows:**
+- [x] **API libraries on Windows:**
   - The Python/Kotlin/C++ live tests find `motionstudio-server.exe` (append
     `.exe` on Windows).
   - Python's `Popen(..., encoding="utf-8")`.
@@ -1094,3 +1094,25 @@ with the installed build:
   both 142 frames over 4.73 s from robotic_arm, with frames that follow the
   run. Static scenes come out tiny (about 40 kbit/s): OpenH264 spends almost
   nothing on unchanged frames.
+- Phase 9 API libraries: the Python and Kotlin live tests look for
+  `motionstudio-server.exe` on Windows, and Python reads the server with
+  `encoding="utf-8"`. That turned up a server bug: `print` used `qPrintable`
+  (the ANSI code page), so the `·` in "Serving …" reached a pipe as 0xB7.
+  It now writes UTF-8 (the console was already switched to UTF-8; Linux
+  output is unchanged).
+- The C++ library's Winsock branch built and connected the first time. Its
+  `building` test failed on MSVC only: three range-for loops ran over
+  `conn_->call(...).array()`, a reference into a temporary reply that is
+  destroyed before the loop runs (GCC happened to keep the memory). They now
+  hold the reply first. `OBJ()` became variadic (MSVC warned C4003 about the
+  empty argument).
+- Results against `build\motionstudio-server.exe`: Python 23 tests (3 skipped:
+  no NumPy here), C++ 76 checks in the four runs, Kotlin 12 tests. Kotlin's
+  `jvmToolchain(17)` needs a JDK 17; Temurin 17.0.21.1 is unpacked at
+  `D:\jdk-17` (zip, SHA-256 checked, nothing installed system-wide) and the
+  runner sets `JAVA_HOME` to it. `scripts\win\test\api-tests.ps1 [-Only
+  python,cpp,kotlin]` runs the suites; the README spells out the commands.
+- The API dialog's Python quick start says `py -m pip install
+  motionstudio-api` and `py example.py` on Windows, `pip` and `python3
+  example.py` elsewhere. The Kotlin quick start is only the Gradle dependency,
+  so it has nothing to change.

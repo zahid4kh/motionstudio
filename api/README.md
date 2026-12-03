@@ -96,3 +96,14 @@ cd kotlin && ./gradlew test
 ```
 
 Set `MOTIONSTUDIO_SERVER` if the server isn't at `../build/motionstudio-server`.
+
+On Windows the tests look for `build\motionstudio-server.exe`; Qt's and MuJoCo's `bin` folders must be on `PATH` for the server to start. Python is `py -m unittest discover -s tests`, Kotlin `gradlew.bat test` (with a JDK 17 in `JAVA_HOME` or found by Gradle). `tests/run.sh` is a shell script; the C++ test runs the same way by hand from a Visual Studio developer prompt:
+
+```bat
+cd cpp
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+start /b ..\..\build\motionstudio-server.exe --robot "6-axis 0.9" --port 58123 --speed 20
+build\live_test.exe 58123
+```
+
+and with `actuators` (server: `..\..\templates\indexing_table.mstudio`), `walking` (`--humanoid "Full-size"`) and `building` (no project) as the second argument.

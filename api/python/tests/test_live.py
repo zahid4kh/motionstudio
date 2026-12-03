@@ -3,7 +3,7 @@
     python3 -m unittest discover -s tests          (from api/python)
 
 The server is found through $MOTIONSTUDIO_SERVER, else build/motionstudio-server
-at the top of the repository.
+(motionstudio-server.exe on Windows) at the top of the repository.
 """
 import math
 import os
@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motionstudio as ms  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
-SERVER = os.environ.get("MOTIONSTUDIO_SERVER", str(ROOT / "build" / "motionstudio-server"))
+SERVER = os.environ.get("MOTIONSTUDIO_SERVER",
+                        str(ROOT / "build" / ("motionstudio-server.exe" if os.name == "nt" else "motionstudio-server")))
 
 
 def free_port() -> int:
@@ -33,7 +34,7 @@ class Server:
     def __init__(self, *args: str):
         self.port = free_port()
         self.proc = subprocess.Popen([SERVER, *args, "--port", str(self.port), "--speed", "20"],
-                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         line = self.proc.stdout.readline()
         if "Serving" not in line:
             self.proc.kill()
