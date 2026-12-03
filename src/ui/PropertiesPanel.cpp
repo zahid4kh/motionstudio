@@ -58,7 +58,7 @@ static QString scaledLengthSuffix(const QString& baseSuffix, bool millimeters) {
 }
 
 // Labeled XYZ row with color-coded X/Y/Z chips.
-// Label column is 66px to accommodate "Dimensions".
+// Label column fits "Dimensions" (at least 66 px).
 static QHBoxLayout* xyzRow(const QString& label,
                             QDoubleSpinBox* x, QDoubleSpinBox* y, QDoubleSpinBox* z) {
     auto* row = new QHBoxLayout;
@@ -77,8 +77,11 @@ static QHBoxLayout* xyzRow(const QString& label,
     for (QDoubleSpinBox* s : {x, y, z}) s->setProperty("compact", true);
     if (!label.isEmpty()) {
         auto* ll = new QLabel(label);
-        ll->setFixedWidth(66);
         ll->setObjectName("fieldLabel");
+        // Same width in every row, wide enough for "Dimensions" in the font
+        // as rendered (wider on Windows than the 66 px it was laid out for)
+        ll->ensurePolished();
+        ll->setFixedWidth(std::max(66, ll->fontMetrics().horizontalAdvance("Dimensions") + 2));
         row->addWidget(ll);
     }
     row->addWidget(chip("X"));  row->addWidget(x);
