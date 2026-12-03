@@ -291,6 +291,12 @@ void MainWindow::buildViewMenu() {
     QAction* fit = view->addAction(Theme::icon("maximize"), "&Fit All", m_viewport, &Viewport::fitAll);
     fit->setShortcut(Qt::Key_F);
     fit->setShortcutContext(Qt::WidgetShortcut);   // the viewport handles F itself; shown here as a hint
+    // Old drivers, remote desktop and virtual machines may lack OpenGL 3.3
+    connect(m_viewport, &Viewport::glUnavailable, this, [this](const QString& info) {
+        QMessageBox::warning(this, "OpenGL 3.3 Needed",
+            "The 3D view needs OpenGL 3.3, which this graphics driver doesn't offer:\n" + info +
+            "\n\nUpdate the graphics driver. Over Remote Desktop, start MotionStudio on the machine itself.");
+    });
 
     view->addSeparator();
     const struct { QDockWidget* dock; const char* icon; } panels[] = {
@@ -499,7 +505,9 @@ void MainWindow::buildHelpMenu() {
     help->addAction(Theme::icon("info"), "&About MotionStudio", this, [this]{
         QMessageBox::about(this, "About MotionStudio",
             QString("<b>MotionStudio %1</b><p>Build, automate and simulate machines: joints, actuators, "
-                    "poses, PLC-style sequences and MuJoCo physics.</p>").arg(QApplication::applicationVersion()));
+                    "poses, PLC-style sequences and MuJoCo physics.</p><p>Graphics: %2</p>")
+                .arg(QApplication::applicationVersion(),
+                     (m_viewport->glInfo().isEmpty() ? QString("not started yet") : m_viewport->glInfo()).toHtmlEscaped()));
     });
 }
 

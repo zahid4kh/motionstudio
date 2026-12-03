@@ -355,7 +355,7 @@ Each item is its own commit. Where the owner must look, give them a click list.
       aren't supported, clamp instead of erroring, or draw thick overlays
       (selected joint, gizmo) as screen-aligned quads. Check with
       `glGetError()` in a debug build on the laptop's GPU.
-- [ ] **OpenGL context check.** After `initializeGL`, if the context is below
+- [x] **OpenGL context check.** After `initializeGL`, if the context is below
       3.3 core (old Intel drivers, RDP sessions, VMs), show a clear message
       instead of a black or crashing viewport. Ship `opengl32sw.dll` (Mesa
       llvmpipe, deployed by `windeployqt`). Offer a "Use software rendering"
@@ -944,3 +944,14 @@ with the installed build:
   object under the cursor, a ViewCube face click turns the view, edge buttons
   sit in the corners. Gizmo, Measure, Assemble and floor picks share the same
   logical-pixel `Camera::ray()` path. Not checked: 150–200 % (owner).
+- OpenGL check: `Viewport::initializeGL` asks for a 3.3 core context and
+  `QOpenGLFunctions_3_3_Core`; without them the view paints a message (with
+  the driver's renderer and version), MainWindow warns once, and no GL call
+  runs (resizeGL, renderImage, destructor guarded). Help › About shows the
+  renderer. Tested with `QT_OPENGL=software`: message, no crash.
+- **No software rendering option yet.** Qt 6.11's `opengl32sw.dll` is Mesa
+  11.2 llvmpipe (LLVM 3.6) and gives only OpenGL 3.0, so it can't draw this
+  viewport; shipping it would add 20 MB for nothing. A working fallback needs
+  a current Mesa llvmpipe build (e.g. mesa-dist-win, MIT, OpenGL 4.5) as
+  `opengl32sw.dll` plus the `viewport/softwareGL` → `Qt::AA_UseSoftwareOpenGL`
+  switch: the owner decides (download size, licence) before Phase 8.

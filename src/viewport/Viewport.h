@@ -106,6 +106,11 @@ public:
     // dragging a part doesn't re-solve its mates
     void setAssemblyAvailable(bool available);
 
+    // The graphics driver ("renderer — OpenGL version"), known once the view
+    // was first shown; false when it gave no OpenGL 3.3 core context
+    QString glInfo() const { return m_glInfo; }
+    bool    glAvailable() const { return m_glOk; }
+
 signals:
     void keyPointSelected(const QString& name, const QVector3D& worldPos);
     // Axis (and, when `setPivot`, rotation origin) in the parent's local frame
@@ -114,6 +119,9 @@ signals:
     void floorPointPicked(const QPointF& xz);
     void floorPickEnded();
     void assembleModeChanged(bool on);
+    // No OpenGL 3.3: the view only shows a message (old drivers, remote
+    // desktop, virtual machines)
+    void glUnavailable(const QString& info);
 
 protected:
     void initializeGL()          override;
@@ -324,6 +332,8 @@ private:
     // request is then a GL error)
     void             lineWidth(float logical);
     float            m_lineWidthMax = 1.0f;
+    bool             m_glOk = false;
+    QString          m_glInfo;
 
     // Translate gizmo
     int       m_gizmoHoveredAxis  = -1;   // 0=X, 1=Y, 2=Z

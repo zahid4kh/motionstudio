@@ -1,5 +1,9 @@
 #include "Viewport.h"
+#include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
+#include <QOpenGLFunctions>
+#include <QSurfaceFormat>
+#include <QTimer>
 #include "ui/Theme.h"
 #include "ViewCube.h"
 #include "scene/MeshWeld.h"
@@ -414,6 +418,7 @@ Viewport::Viewport(SceneGraph* scene, QWidget* parent)
 }
 
 Viewport::~Viewport() {
+    if (!m_glOk) return;
     makeCurrent();
     for (MeshData* m : {&m_cube, &m_cylinder, &m_sphere, &m_capsule, &m_basket}) deleteMesh(*m);
     for (auto& [geo, m] : m_importedMeshes) deleteMesh(m.gpu);
@@ -435,7 +440,20 @@ Viewport::~Viewport() {
 // ── GL lifecycle ─────────────────────────────────────────────────────────────
 
 void Viewport::initializeGL() {
-    initializeOpenGLFunctions();
+    QOpenGLFunctions* basic = context()->functions();
+    auto glText = [basic](GLenum name) {
+        const GLubyte* s = basic->glGetString(name);
+        return s ? QString::fromLatin1(reinterpret_cast<const char*>(s)) : QStringLiteral("?");
+    };
+    m_glInfo = QString("%1 — OpenGL %2").arg(glText(GL_RENDERER), glText(GL_VERSION));
+    const QSurfaceFormat f = context()->format();
+    m_glOk = !context()->isOpenGLES()
+          && f.majorVersion() * 10 + f.minorVersion() >= 33
+          && initializeOpenGLFunctions();
+    if (!m_glOk) {
+        QTimer::singleShot(0, this, [this] { emit glUnavailable(m_glInfo); });
+        return;
+    }
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_MULTISAMPLE);
     buildShaders();
@@ -460,7 +478,7 @@ int Viewport::glPx(int logical) const {
 
 void Viewport::resizeGL(int w, int h) {
     m_vpW = w; m_vpH = h;
-    glViewport(0, 0, glPx(w), glPx(h));
+    if (m_glOk) glViewport(0, 0, glPx(w), glPx(h));
     repositionOverlays();
 }
 
@@ -556,6 +574,14 @@ void Viewport::frameScene(Camera* camera) const {
 void Viewport::paintGL() {
     QPainter p(this);
     p.setRenderHint(QPainter::TextAntialiasing);
+    if (!m_glOk) {
+        p.fillRect(rect(), Theme::colors().viewport);
+        p.setPen(Theme::colors().text);
+        p.drawText(rect().adjusted(24, 24, -24, -24), Qt::AlignCenter | Qt::TextWordWrap,
+                   "The 3D view needs OpenGL 3.3, which this graphics driver doesn't offer:\n"
+                   + m_glInfo + "\n\nUpdate the graphics driver.");
+        return;
+    }
 
     p.beginNativePainting();
     if (m_sweepMeshes) sweepFreedMeshes();
@@ -608,7 +634,7 @@ Camera Viewport::exportCamera(const QSize& size, bool fitScene) const {
 }
 
 QImage Viewport::renderImage(const QSize& size, bool fitScene) {
-    if (!m_objShader || size.isEmpty()) return {};
+    if (!m_glOk || !m_objShader || size.isEmpty()) return {};
     makeCurrent();
     GLint maxSamples = 4;
     glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
