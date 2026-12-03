@@ -31,6 +31,28 @@ moved.
 - **Ask before installing software** on the laptop. Give the owner
   step-by-step instructions when they have to click through something.
 - Nothing hardware-specific (no ESP32, no particular PLC).
+- **Scripts live in `scripts/`, which is gitignored.** Every build, run, test,
+  packaging and OCCT helper script you write goes there, in the folder for its
+  purpose. Never put them in the repo root, `windows/` or `api/`:
+  ```
+  scripts/                 (gitignored: add `scripts/` to .gitignore)
+    win/build/             configure + build (build.ps1, run.ps1, run.bat)
+    win/test/              core tests, API library live tests (test.ps1, api-tests.ps1, …)
+    win/occt/              get-occt.ps1/.bat, make-occt-runtime.ps1
+    win/package/           package.ps1 (installer + portable zip), check-package.ps1
+    linux/…                only if a Linux counterpart is needed later
+  ```
+  Consequences:
+  - The scripts are **not in the repo**, so nothing committed may depend on
+    them. CMake, the app, the tests and the docs must work without them.
+  - The README must explain each step in plain commands (what the script
+    would do), not "run scripts\win\…".
+  - Existing committed scripts (`run.sh`, `api/cpp/tests/run.sh`,
+    `api/python/package.sh`, `api/cpp/package.sh`) stay where they are; don't
+    move them without asking.
+  - Committed **data** the scripts read stays in the repo:
+    `cmake/occt-runtime.txt`, `windows/licenses/`, `windows/MotionStudio.iss`,
+    `resources/windows/`.
 - `CLAUDE.md` is **gitignored**, so it is not in the clone. If the owner copies
   it over, read it: it documents the architecture in detail. Otherwise §1 is the
   short version.
@@ -165,14 +187,19 @@ Ask the owner before installing anything. Suggested set:
       **x64 Native Tools / Developer PowerShell** for every build.
 - [ ] CMake ≥ 3.21 and Ninja. Both come with VS; check with `cmake --version`
       and `ninja --version`.
-- [ ] Git for Windows. Check that `git config core.autocrlf` doesn't matter:
-      `.gitattributes` (commit `0a028f6`) pins line endings.
+- [ ] Git for Windows, set up like plm-center on this laptop:
+      `git config --global core.autocrlf input` and
+      `git config --global core.longpaths true`. `.gitattributes` (commit
+      `0a028f6`) pins the line endings that matter. Clone to a **short path
+      outside OneDrive**, e.g. `D:\MotionStudio`: build output inside OneDrive
+      is slow and causes file-locking errors.
 - [ ] Python 3.11+ from python.org, ticking "Add to PATH" (open62541 needs it
       at configure; the API tests need it).
 - [x] **Qt 6.11.3 is already installed under `D:\Qt`.** Find the MSVC kit
       folder (most likely `D:\Qt\6.11.3\msvc2022_64`; check it contains
       `bin\qmake.exe` and `lib\cmake\Qt6\Qt6Config.cmake`) and use it
-      everywhere: `CMAKE_PREFIX_PATH`, `run.ps1`, `package.ps1`, CI. Don't
+      everywhere: `CMAKE_PREFIX_PATH`, `scripts\win\build\run.ps1`,
+      `scripts\win\package\package.ps1`. Don't
       hard-code it in committed files. Read it from an env var
       (`MS_QT_DIR`, defaulting to `D:\Qt\6.11.3\msvc2022_64` only in the
       local, uncommitted `CMakeUserPresets.json`).
@@ -188,8 +215,19 @@ Ask the owner before installing anything. Suggested set:
       github.com/google-deepmind/mujoco/releases), extracted to
       `%USERPROFILE%\mujoco-3.10.0`. It has `bin\mujoco.dll`, `lib\mujoco.lib`
       and `include\`.
-- [ ] OCCT for development: built by the script from Phase 5
-      (`windows/build-occt.ps1`). Do Phases 1–4 without OCCT first.
+- [x] **OpenCASCADE 7.9.3 is already installed at `D:\occt\7.9.3`.**
+      The owner's plm-center project put it there with its `get-occt.ps1`
+      (official prebuilt release, vc14-64). The layout is
+      `inc\` (headers), `lib\` (import libraries), `bin\` (OCCT plus third-party
+      DLLs), the licence texts and `VERSION.txt`, and the original download in
+      `_download\`.
+  - [ ] Check it's there: `D:\occt\7.9.3\inc\Standard.hxx`,
+        `D:\occt\7.9.3\lib\TKDESTEP.lib`, `D:\occt\7.9.3\bin\TKernel.dll`.
+        **Reuse this folder; don't download or build OCCT again.** plm-center
+        uses the same copy, so never modify or delete files in it.
+  - [ ] Do Phases 1–3 without OCCT first (`-DMOTIONSTUDIO_STEP=OFF` or by
+        pointing `MS_OCCT_DIR` at nothing), then turn it on for Phase 4.
+  - People without it follow §8a (the script and the manual steps).
 - [ ] JDK 17+ for the Kotlin library tests (optional, Phase 10).
 
 Write the exact versions you used into §13 (Versions used).
@@ -225,11 +263,26 @@ build with Ninja + MSVC, and all tests pass, without OCCT at first.
   - A `POST_BUILD` step (or `$<TARGET_RUNTIME_DLLS:…>` with CMake ≥ 3.21) that
     copies `mujoco.dll` next to all three executables.
   - Linux keeps the `.so` path.
-- [ ] **OCCT find** (prepares Phase 4): prefer `find_package(OpenCASCADE CONFIG QUIET)`
-      (gives targets and `OpenCASCADE_VERSION`), and fall back to today's
-      `find_path`/`find_library` (Debian). Pick the link list by version: ≤ 7.7
-      as today; ≥ 7.8 with `TKDESTEP`/`TKDE`, and verify the names. Linux with
-      7.6.3 must still find it exactly as before.
+- [ ] **OCCT find** (prepares Phase 4), in `cmake/FindOcct.cmake` or inline,
+      in this order:
+  1. **Windows layout from `get-occt.ps1`** (§8a): `$ENV{MS_OCCT_DIR}`, else
+     `D:/occt/7.9.3`, holding `inc/Standard.hxx` and `lib/TKernel.lib`. This
+     layout has no CMake config files: include `inc/`, link from `lib/`, read
+     the version from `inc/Standard_Version.hxx` (`OCC_VERSION_COMPLETE`).
+  2. `find_package(OpenCASCADE CONFIG QUIET)` (vcpkg, self-built installs).
+  3. Today's `find_path`/`find_library` (Debian/Ubuntu packages).
+
+  Pick the toolkit list by what exists, like plm-center's `occt.pri`: if
+  `TKDESTEP` exists (OCCT ≥ 7.8, e.g. 7.9.3) use `TKDE TKDESTEP`, otherwise
+  today's `TKSTEPBase TKSTEPAttr TKSTEP209 TKSTEP TKXDESTEP` (7.6.3 on Linux).
+  The XCAF reader in 7.9 also needs `TKVCAF`, `TKService` and `TKV3d` at link
+  time; let the linker errors confirm the exact list. Mark OCCT's headers
+  as external (`/external:I … /external:W0` on MSVC, `SYSTEM` includes in
+  CMake) so their warnings don't drown ours. When OCCT isn't found, print one
+  line that names the fix: "OpenCASCADE not found: STEP import is off. Set
+  MS_OCCT_DIR to an OCCT 7.9.3 folder (README: Building on Windows →
+  OpenCASCADE)."
+  Linux with 7.6.3 must still find it exactly as before.
 - [ ] **App executable**:
   - `WIN32_EXECUTABLE ON` for `MotionStudio` only. The server and tests stay
     console programs.
@@ -265,14 +318,20 @@ config", "Windows app icon and version info".
 
 ## 5. Phase 2: dev loop on Windows
 
-- [ ] `run.ps1` (and a tiny `run.bat` that calls it) next to `run.sh`. It
-      configures with the preset, builds, and runs `build\MotionStudio.exe`
-      with arguments passed through. It puts Qt's `bin` on `PATH` for the
-      session only, so the dev build runs without `windeployqt`.
+- [ ] `scripts\win\build\run.ps1` (and a tiny `run.bat` next to it that
+      calls it, so a double-click works). It configures with the preset, builds
+      and runs `build\MotionStudio.exe` with arguments passed through. It sets
+      up the MSVC environment itself (`vswhere` → `Launch-VsDevShell.ps1`), so
+      it works from any terminal. It puts Qt's `bin` on `PATH` for the session
+      only, so the dev build runs without `windeployqt`.
+- [ ] `scripts\win\build\build.ps1` (build only, `-Release`/`-Debug`) and
+      `scripts\win\test\test.ps1` (build, then run `MotionStudioTests.exe`
+      with an optional name filter; exit code = the tests').
 - [ ] Optional: a `deploy-dev` CMake target that runs `windeployqt` on `build\`,
       so the exe starts from Explorer.
 - [ ] README: a **Building on Windows** section (prerequisites from Phase 0,
-      `.\run.ps1`, tests).
+      then the plain `cmake --preset …` / `cmake --build …` / run / test
+      commands, since the scripts aren't committed).
 
 ---
 
@@ -422,12 +481,26 @@ with it won't even start if the OCCT DLLs are missing. On Windows OCCT must be
      `QStandardPaths::writableLocation(AppLocalDataLocation)/components/occt/<version>/bin`
      (`%LOCALAPPDATA%\MotionStudio\MotionStudio\components\occt\…`; check the
      exact folder Qt gives), where the in-app installer puts it.
-  4. Dev builds only: the OCCT `bin` folder CMake found
-     (`MS_DEV_OCCT_BIN` compile definition), so `run.ps1` works without
-     installing.
-- [ ] Debug builds: OCCT runtime packs are Release. Mixing debug and release
-      CRTs across the plugin is unsafe. Use `RelWithDebInfo` for development
-      and say so in the README.
+  4. Dev builds only: the OCCT `bin` folder CMake found (`MS_DEV_OCCT_BIN`
+     compile definition, e.g. `D:\occt\7.9.3\bin`), so the dev build works
+     without installing. Setting `MS_NO_DEV_OCCT=1` skips this location, so
+     the "not installed" path and the in-app installer can be tested on the
+     dev machine. **Don't copy OCCT DLLs next to the dev exe** the way
+     plm-center's `compile.bat` does. Here that would hide the not-installed
+     state.
+
+  "Use an existing installation…" accepts three layouts. For each, add every
+  folder that holds DLLs with `AddDllDirectory`:
+  - a MotionStudio runtime pack (`bin\`);
+  - a `get-occt.ps1` folder (`bin\`, e.g. `D:\occt\7.9.3`);
+  - an **extracted official OCCT release zip**: `opencascade-7.9.3-vc14-64\win64\vc14\bin`
+    plus the third-party DLL folders under `3rdparty-vc14-64\…\bin`.
+- [ ] Debug builds: OCCT's DLLs are Release builds. A Debug MotionStudio can
+      still use them, because OCCT's API passes only its own types (handles,
+      `TCollection_*`) across the DLL boundary; plm-center verified this on
+      this laptop. Keep it that way in `StepOcct.cpp`: never hand an STL
+      container or Qt type to an OCCT call. The normal dev build is still
+      `RelWithDebInfo`.
 - [ ] Tests: on Windows the STEP test still builds its fixture with `TKPrim`
       directly (tests may link OCCT). Add a test that `StepBackend` reports
       `NotInstalled` (not a crash) when pointed at an empty folder, and
@@ -438,53 +511,115 @@ Commits: "Load STEP import from a plugin when OpenCASCADE is optional",
 
 ---
 
-## 8. Phase 5: the OCCT runtime pack
+## 8. Phase 5: OpenCASCADE 7.9.3, for developers and for users
 
-The app downloads a **MotionStudio-made zip of exactly the OCCT DLLs the
-plugin needs**, built with the same MSVC toolset and pinned by version and
-SHA-256. Don't use OCCT's official all-in-one Windows bundles. They are
-hundreds of MB with Draw, visualization and third-party DLLs; their toolset may
-not match; and their URLs change between releases.
+**Pinned version: OCCT 7.9.3**, the official prebuilt Windows release
+(`vc14-64`, Release DLLs, works with MSVC v143). It's the same as
+`D:\occt\7.9.3` and plm-center. Don't build OCCT from source and don't change
+the version without asking the owner.
 
-- [ ] `windows/build-occt.ps1` (new top-level `windows/` folder; `packaging/` is
-      gitignored):
-  - clones OCCT at a **pinned tag** (choose the latest 7.9.x patch and record
-    it in §13; don't jump to an 8.x without asking the owner);
-  - configures with CMake + Ninja + MSVC, `Release`, shared libraries:
-    `BUILD_MODULE_Draw=OFF`, `BUILD_MODULE_Visualization=OFF`,
-    `BUILD_MODULE_ApplicationFramework=ON`, `BUILD_MODULE_DataExchange=ON`,
-    `BUILD_MODULE_ModelingData=ON`, `BUILD_MODULE_ModelingAlgorithms=ON`,
-    `USE_FREETYPE=OFF`, `USE_TBB=OFF`, `USE_FREEIMAGE=OFF`, `USE_RAPIDJSON=OFF`,
-    `USE_DRACO=OFF`, `USE_VTK=OFF`, `USE_TK=OFF`, `BUILD_DOC_Overview=OFF`;
-    if a module needs one of these, enable it and record why;
-  - installs to `windows\occt-install\` (gitignored). That install is **also
-    the dev OCCT** for Phase 1's CMake (`-DOpenCASCADE_DIR=…`), so the plugin
-    and the runtime pack always come from one build (same ABI).
-- [ ] `windows/make-occt-runtime.ps1`:
-  - collects the plugin's DLL closure: start from the `TK*.dll` the plugin
-    imports (`dumpbin /dependents`, recursively), stopping at system and CRT
-    DLLs;
-  - zips `bin\*.dll`, OCCT's `LICENSE_LGPL_21.txt` and `OCCT_LGPL_EXCEPTION.txt`,
-    and a `manifest.json`:
-    ```json
-    { "component": "occt", "version": "7.9.x", "pack": 1, "toolset": "v143",
-      "arch": "x64", "files": [ { "name": "bin/TKernel.dll", "sha256": "…" } ] }
-    ```
-  - output `windows\dist\occt-runtime-<ver>-win64-msvc-p<pack>.zip`, with its
-    size and SHA-256 printed.
-- [ ] **Hosting:**
-  - The zip goes on a GitHub Release of the MotionStudio repo, tag e.g.
-    `occt-runtime-7.9.x-p1`. **You don't upload it.** Prepare it and give the
-    owner exact steps.
-  - The URL, size and SHA-256 are compiled in from one CMake file,
-    `cmake/OcctRuntime.cmake` (`MS_OCCT_RUNTIME_URL`, `_SHA256`, `_SIZE`,
-    `_VERSION`), into a generated header.
-  - QSettings `occt/downloadUrl` can override the URL (mirrors, company
-    networks); the hash check still applies.
+Where it comes from: the GitHub release of Open-Cascade-SAS/OCCT, tag
+`V7_9_3`, asset `opencascade-7.9.3-vc14-64-combined.zip` (~250 MB). That zip
+holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
+
+### 8a. Developers: `scripts/win/occt/get-occt.ps1` and the manual steps
+
+- [ ] Port plm-center's `scripts\win\get-occt.ps1` (at
+      `~/QT_PROJECTS/plm-center/scripts/win/get-occt.ps1` on the Linux machine;
+      ask the owner to copy it over if it isn't on the laptop) to
+      `scripts\win\occt\get-occt.ps1` (gitignored, see §0), plus a
+      `get-occt.bat` wrapper next to it that runs it
+      with `-ExecutionPolicy Bypass`. Same behaviour:
+  - `-Dir` (default `D:\occt\7.9.3` if drive D: exists, else
+    `%LOCALAPPDATA%\occt\7.9.3`) and `-Version 7.9.3`;
+  - downloads the release zip into `<Dir>\_download` (kept, so a second run
+    doesn't download again) via a `.part` file;
+  - **checks its SHA-256** against the value pinned in the script (take it
+    from the owner's existing `D:\occt\7.9.3\_download\opencascade-7.9.3-vc14-64-combined.zip`);
+  - unpacks only `inc\`, `lib\`, `bin\` (OCCT DLLs plus the third-party DLLs
+    OCCT loads: tbb, jemalloc, freetype, FreeImage, ffmpeg, openvr), the
+    licence texts and `data\step`; writes `VERSION.txt`;
+  - if `<Dir>` already holds a valid 7.9.3, says so and does nothing.
+- [ ] **Manual steps.** The script isn't committed, so for everyone else
+      these steps *are* the guide. They go in the README (Building on Windows
+      → OpenCASCADE), written step by step:
+  1. Open https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V7_9_3.
+  2. Download `opencascade-7.9.3-vc14-64-combined.zip`.
+  3. Extract it anywhere outside OneDrive, e.g. `D:\occt-7.9.3-official`.
+  4. Set `MS_OCCT_DIR` to the extracted `opencascade-7.9.3-vc14-64` folder.
+     CMake must accept the official layout too: `inc\`, `win64\vc14\lib\`,
+     `win64\vc14\bin\`, plus `..\3rdparty-vc14-64\*\bin` for the DLLs.
+  5. Delete `build\` (or `CMakeCache.txt`) and configure again. The configure
+     output must say "OpenCASCADE 7.9.3 found".
+  6. If it says "not found", list the three files CMake looks for, so the
+     reader can compare.
+- [ ] Also note **vcpkg** (`vcpkg install opencascade:x64-windows`) as an
+      alternative for people who already use it. It's found through
+      `find_package(OpenCASCADE CONFIG)`; mention it, but don't make it the main
+      route.
+
+### 8b. The runtime DLL list
+
+- [ ] `cmake/occt-runtime.txt` (committed, because the app compiles it in
+      for source B and CMake reads it): the DLLs `MotionStudioStep.dll` needs at run
+      time, one per line. Find them with `dumpbin /dependents`, recursively,
+      starting from the plugin, stopping at system and CRT DLLs.
+      plm-center's list (`packaging/occt-runtime.txt`) is a good starting point.
+      For STEP via XCAF in 7.9.3 that is about 20 `TK*.dll` (including `TKDE`,
+      `TKDESTEP`, `TKVCAF`, `TKService` and `TKV3d`) plus `tbb12.dll`,
+      `jemalloc.dll`, `freetype.dll`, `FreeImage.dll`, `avcodec-57.dll`,
+      `avformat-57.dll`, `avutil-55.dll`, `swscale-4.dll` and `openvr_api.dll`.
+      `TKService` imports the last ones at load time even though STEP import
+      never calls them. `FreeImage.dll` also needs `VCOMP140.DLL` (the MSVC
+      OpenMP runtime): ship it with the app (§10). Drop what plm-center needs
+      but MotionStudio doesn't (e.g. `TKDEIGES`, `TKHLR`, `TKBO` if unused).
+      Verify by loading the plugin with only the listed DLLs in a scratch
+      folder.
+- [ ] Licence texts for every DLL on the list, collected into
+      `windows/licenses/` (committed):
+  - OCCT LGPL-2.1 + exception;
+  - FreeImage, FreeType, oneTBB and jemalloc from the zip's `3rdparty-vc14-64`;
+  - OpenVR (BSD);
+  - FFmpeg (LGPL 2.1 build: check the licence string in `avutil-55.dll`).
+
+  Write a `THIRD_PARTY_NOTICES.txt` listing each library with version, licence
+  and DLLs. plm-center's `packaging/licenses/THIRD_PARTY_NOTICES.txt` has done
+  exactly this for the same OCCT.
+
+### 8c. The runtime pack (what the app downloads)
+
+- [ ] `scripts\win\occt\make-occt-runtime.ps1` takes the DLLs on `cmake/occt-runtime.txt`
+      from the 7.9.3 folder and zips them as `bin\*.dll`, plus the licence
+      texts and a `manifest.json`:
+      ```json
+      { "component": "occt", "version": "7.9.3", "pack": 1, "arch": "x64",
+        "files": [ { "name": "bin/TKernel.dll", "sha256": "…" } ] }
+      ```
+      Output: `windows\dist\occt-runtime-7.9.3-win64-p1.zip`, with its size
+      and SHA-256 printed. Expect roughly 95 MB of DLLs, a ~35–45 MB zip.
+- [ ] **Two download sources**, both pinned in `cmake/OcctRuntime.cmake`
+      (URL, SHA-256, size; turned into a generated header):
+  - **A. MotionStudio runtime pack** (preferred: about 40 MB). Hosted as an
+    asset on a GitHub Release of the MotionStudio repo, tag e.g.
+    `occt-runtime-7.9.3-p1`. **You don't upload it.** Build it, then give the
+    owner step-by-step upload instructions and the hash to paste into
+    `cmake/OcctRuntime.cmake`. Until it's published, its URL stays empty and
+    the app uses source B.
+  - **B. Official OCCT release zip** (fallback; works from day one with no
+    hosting). The app downloads `opencascade-7.9.3-vc14-64-combined.zip`
+    (~250 MB) from Open-Cascade-SAS/OCCT, checks its pinned SHA-256, and
+    **extracts only the DLLs on `occt-runtime.txt`** plus the licence texts
+    into the same components layout as a pack. It then deletes the zip. The
+    dialog must say "about 250 MB" for this source.
+
+  QSettings `occt/downloadUrl` can override either URL (mirrors, company
+  networks); the hash check always applies.
+- [ ] Optional later (ask the owner first): a self-built minimal OCCT
+      without visualization, which would drop TKService and the FreeImage,
+      ffmpeg and OpenVR DLLs (pack ~20 MB). Not part of this port.
 - [ ] Licence: OCCT is LGPL-2.1 with an exception. Dynamic linking and
-      shipping/downloading unmodified DLLs is fine. Ship the licence texts in
-      the pack and show them in the install dialog. Add a line to the README
-      next to the MuJoCo and open62541 credits.
+      downloading unmodified DLLs is fine. The dialog shows the licences
+      (§9b), and the README credits OCCT next to MuJoCo and open62541.
 
 ---
 
@@ -537,7 +672,7 @@ Generic, so ffmpeg can reuse it (Phase 9). One component description:
 - [ ] `useExisting(id, dir)`: validate a user folder that holds the OCCT DLLs,
       of the same version as the plugin (the manifest, or `TKernel.dll`'s file
       version resource via `GetFileVersionInfoW`). Then store `occt/dir`. Warn
-      clearly if the version differs ("built for 7.9.x, this folder has 7.6.3:
+      clearly if the version differs ("built for 7.9.3, this folder has 7.6.3:
       STEP import may not load").
 - [ ] Tests (headless):
   - `ComponentManager` installs from a local `file://` zip made in the test,
@@ -557,7 +692,7 @@ Follow the theme rules: object names and properties, no `setStyleSheet`,
 
 - [ ] **Tools › STEP Import Support…** (and a link from Help › About) opens one
       dialog that shows the current state:
-  - **Ready**: "STEP import is ready: OpenCASCADE 7.9.x, installed in …"
+  - **Ready**: "STEP import is ready: OpenCASCADE 7.9.3, installed in …"
     Buttons: [Open folder] [Check files] [Remove].
   - **Built in** (Linux): "STEP import is built in (OpenCASCADE 7.6.3 from the
     system)." No buttons.
@@ -602,10 +737,11 @@ Follow the theme rules: object names and properties, no `setStyleSheet`,
 
 ## 10. Phase 8: packaging and installer
 
-Put everything under `windows/` (committed); outputs go in `windows/dist/`
-(gitignored).
+Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
+`.iss`, licences) go in `windows/`. Outputs go in `windows/dist/` and
+`windows/stage/` (gitignored).
 
-- [ ] `windows/package.ps1`:
+- [ ] `scripts\win\package\package.ps1`:
   - builds `RelWithDebInfo` (or `Release`) with the preset;
   - `cmake --install` into `windows\stage\`;
   - runs `windeployqt --release --no-translations --compiler-runtime` on
@@ -620,8 +756,18 @@ Put everything under `windows/` (committed); outputs go in `windows/dist/`
 
   Add `install()` rules in CMake so the stage layout comes from CMake, not the
   script.
+  - Then check every import of every staged exe and DLL with
+    `dumpbin /dependents`: each must be staged or in System32, else stop.
+    This is what plm-center's `check-package.ps1` does.
+- [ ] `scripts\win\package\check-package.ps1`:
+  - installs silently into a scratch folder;
+  - runs `motionstudio-server.exe --help` and a STEP import with a PATH of
+    Windows folders only;
+  - uninstalls and checks that everything is gone.
 - [ ] **Installer:** Inno Setup (`windows/MotionStudio.iss`), built by
-      `package.ps1` when `iscc` is on PATH.
+      `scripts\win\package\package.ps1` when `iscc` is found. Inno Setup 6
+      is probably already installed per user for plm-center; check with
+      `where iscc`.
   - Per-user install by default: `{localappdata}\Programs\MotionStudio`, no
     admin needed; an all-users option is fine.
   - Start menu entry and an optional desktop shortcut.
@@ -656,7 +802,8 @@ Put everything under `windows/` (committed); outputs go in `windows/dist/`
   - The Python/Kotlin/C++ live tests find `motionstudio-server.exe` (append
     `.exe` on Windows).
   - Python's `Popen(..., encoding="utf-8")`.
-  - `api/cpp/tests/run.ps1` next to `run.sh`.
+  - `scripts\win\test\api-tests.ps1` runs the three suites (Python, C++
+    via its CMake, Kotlin `gradlew.bat test`) against `build\motionstudio-server.exe`.
   - Build and run the C++ library's Winsock branch for the first time.
   - Run all three suites against the Windows server.
   - API dialog quick start: `py -m pip install motionstudio-api` and `py
@@ -666,7 +813,8 @@ Put everything under `windows/` (committed); outputs go in `windows/dist/`
   credentials.
 - [ ] **GitHub Actions Windows CI** (`.github/workflows/windows.yml`):
   - `windows-latest`, MSVC, Qt via `jurplel/install-qt-action`, MuJoCo zip
-    cached, OCCT built once by `build-occt.ps1` and cached;
+    cached, OCCT 7.9.3 release zip downloaded (hash checked) and cached.
+    The workflow can't use the gitignored scripts, so write its steps inline;
   - build, run `MotionStudioTests.exe`, upload the installer as an artifact.
 
   It runs only after the owner pushes the branch. Don't push it yourself.
@@ -728,8 +876,9 @@ with the installed build:
 | Qt | 6.11.3 MSVC 2022 x64, `D:\Qt` (confirm the kit folder) |
 | Python | |
 | MuJoCo | 3.10.0 |
-| OCCT (pinned tag) | |
-| OCCT runtime pack file, size, SHA-256 | |
+| OCCT | 7.9.3 official prebuilt (vc14-64) at `D:\occt\7.9.3` (shared with plm-center) |
+| OCCT release zip SHA-256 (source B) | |
+| OCCT runtime pack file, size, SHA-256 (source A) | |
 | open62541 | 1.4.16 |
 | Inno Setup | |
 

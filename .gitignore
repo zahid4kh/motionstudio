@@ -25,3 +25,4 @@ windows/occt-src/
 windows/occt-build/
 windows/occt-install/
 CMakeUserPresets.json
+scripts/
