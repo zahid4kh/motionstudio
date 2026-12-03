@@ -164,6 +164,8 @@ On Windows STEP import is a plugin, `MotionStudioStep.dll`, built next to the pr
 
 Users get OpenCASCADE from inside the app: **Tools › STEP Import Support** (or the first STEP import) downloads the pinned version (`cmake/OcctRuntime.cmake`), checks its SHA-256 and installs the DLLs it needs into `%LOCALAPPDATA%\MotionStudio\components\occt\<version>`. `motionstudio-server` finds it there as well, or takes `--occt <dir>`. To use a mirror, set the `occt/downloadUrl` setting; the pinned hash still applies.
 
+Video export (MP4, GIF) needs ffmpeg. On Windows the Export Video dialog offers **Download ffmpeg**: an LGPL build from [FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), pinned in `cmake/FfmpegRuntime.cmake` (URL, SHA-256, size). The app keeps `ffmpeg.exe`, its DLLs and the licence in `%LOCALAPPDATA%\MotionStudio\components\ffmpeg\<version>` and looks there before `PATH`. The `ffmpeg/downloadUrl` setting points it at a mirror. The pin uses a month-end build, which FFmpeg-Builds keeps for about two years, so move the pin forward before then.
+
 The tests write their STEP files with OCCT directly, so to run `MotionStudioTests` put OCCT's DLL folders on `PATH`:
 - `%MS_OCCT_DIR%\win64\vc14\bin`;
 - under `3rdparty-vc14-64`, the `bin` folders of `tbb-…`, `jemalloc-…`, `freetype-…`, `freeimage-…` and `ffmpeg-…`, plus `openvr-…\bin\win64`.

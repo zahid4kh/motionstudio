@@ -188,6 +188,7 @@ add_library(MotionStudioCore STATIC
     src/import/StepImporter.cpp
     src/import/StepBackend.cpp
     src/io/ModbusServer.cpp
+    src/io/Ffmpeg.cpp
     src/io/TcpListen.cpp
     src/io/OpcUaServer.cpp
     src/io/OpcUaClient.cpp
@@ -203,12 +204,14 @@ add_library(MotionStudioCore STATIC
 target_include_directories(MotionStudioCore PUBLIC src)
 # The pinned OpenCASCADE downloads for the in-app installer (OcctRuntime.h)
 include(cmake/OcctRuntime.cmake)
+# The pinned ffmpeg download for video export (FfmpegRuntime.h)
+include(cmake/FfmpegRuntime.cmake)
 target_include_directories(MotionStudioCore PUBLIC "${CMAKE_BINARY_DIR}/generated")
 motionstudio_target_options(MotionStudioCore)
 target_link_libraries(MotionStudioCore PUBLIC Qt6::Core Qt6::Gui Qt6::Network Qt6::Xml Qt6::Concurrent)
 if(WIN32)
     target_link_libraries(MotionStudioCore PUBLIC ws2_32 iphlpapi)   # TcpListen.cpp: exclusive sockets, listener table
-    # In-app installer for optional components (OpenCASCADE)
+    # In-app installer for optional components (OpenCASCADE, ffmpeg)
     target_sources(MotionStudioCore PRIVATE src/io/ComponentManager.cpp src/import/OcctComponent.cpp)
     target_link_libraries(MotionStudioCore PRIVATE miniz)
     target_compile_definitions(MotionStudioCore PUBLIC MS_COMPONENTS)

@@ -12,7 +12,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-// Installs optional components (OpenCASCADE for STEP import; later ffmpeg)
+// Installs optional components (OpenCASCADE for STEP import, ffmpeg for video export)
 // into the user's folder from inside the app, so end users never need an
 // external tool: download (resumable, proxy-aware) → SHA-256 → unzip into
 // <version>.tmp → rename to <version> (a half-extracted folder never counts)

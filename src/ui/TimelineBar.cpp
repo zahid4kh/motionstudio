@@ -1,5 +1,6 @@
 #include "TimelineBar.h"
 #include "Theme.h"
+#include "io/Ffmpeg.h"
 #include "physics/SimulationEngine.h"
 #include "viewport/Viewport.h"
 #include <QApplication>
@@ -8,6 +9,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
+#include <QEventLoop>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -20,11 +22,13 @@
 #include <QSlider>
 #include <QMouseEvent>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOptionSlider>
 #include <QVBoxLayout>
 #include <cmath>
+#ifdef MS_COMPONENTS
+#include "io/ComponentManager.h"
+#endif
 
 namespace {
 // A click on the groove jumps there (a timeline, not a page-stepping slider)
@@ -114,7 +118,7 @@ void TimelineBar::sync() {
 void TimelineBar::exportRun() {
     const Recording& rec = m_sim->recording();
     if (rec.frames() < 2) return;
-    const QString ffmpeg = QStandardPaths::findExecutable("ffmpeg");
+    QString ffmpegExe = ffmpeg::executable();
 
     // Settings
     QDialog dlg(this);
@@ -125,18 +129,41 @@ void TimelineBar::exportRun() {
     auto* title = new QLabel("Export the recorded run");
     title->setObjectName("dialogTitle");
     vb->addWidget(title);
-    auto* sub = new QLabel(ffmpeg.isEmpty()
-        ? "ffmpeg was not found, so only PNG frames can be saved. Install ffmpeg for MP4 and GIF."
-        : "Frames are rendered offscreen at the size you pick, from the viewport's view direction, so "
-          "docked panels don't crop them. Selection, hover and the gizmo are left out.");
+    const QString about = "Frames are rendered offscreen at the size you pick, from the viewport's view direction, so "
+                          "docked panels don't crop them. Selection, hover and the gizmo are left out.";
+    QString missing = "ffmpeg was not found, so only PNG frames can be saved. Install ffmpeg for MP4 and GIF.";
+    QPushButton* download = nullptr;
+#ifdef MS_COMPONENTS
+    if (m_components && m_components->component(ffmpeg::kId)) {
+        const ComponentManager::Source* src = m_components->sourceFor(ffmpeg::kId);
+        const QString mb = src && src->size > 0 ? QString("%1 MB").arg(qRound(double(src->size) / (1024.0 * 1024.0))) : QString();
+        missing = QString("MP4 and GIF need ffmpeg, a free video encoder. Download it once%1, or save PNG frames.")
+                      .arg(mb.isEmpty() ? QString() : " (about " + mb + ")");
+        download = new QPushButton(Theme::icon("download"), mb.isEmpty() ? QString("Download ffmpeg")
+                                                                         : QString("Download ffmpeg (%1)").arg(mb));
+        download->setToolTip("Download ffmpeg (LGPL) and install it for this user, for MP4 and GIF export");
+        download->setAccessibleName("Download ffmpeg");
+        download->setAutoDefault(false);
+    }
+#endif
+    auto* sub = new QLabel(ffmpegExe.isEmpty() ? missing : about);
     sub->setObjectName("hint");
     sub->setWordWrap(true);
+    sub->setAccessibleName("Export notes");
     vb->addWidget(sub);
+    if (download) {
+        auto* row = new QHBoxLayout;
+        row->addWidget(download);
+        row->addStretch();
+        vb->addLayout(row);
+        download->setVisible(ffmpegExe.isEmpty());
+    }
     auto* form = new QFormLayout;
     form->setLabelAlignment(Qt::AlignRight);
     auto* format = new QComboBox;
-    if (!ffmpeg.isEmpty()) {
-        format->addItem("MP4 video (H.264)", "mp4");
+    format->setAccessibleName("Format");
+    if (!ffmpegExe.isEmpty()) {
+        format->addItem("MP4 video", "mp4");
         format->addItem("Animated GIF", "gif");
     }
     format->addItem("PNG frames (a folder)", "png");
@@ -191,6 +218,19 @@ void TimelineBar::exportRun() {
     btns->button(QDialogButtonBox::Ok)->setFocus();
     connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
     connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    if (download) {
+        connect(download, &QPushButton::clicked, &dlg, [&] {
+            if (!installFfmpeg(&dlg)) return;
+            ffmpegExe = ffmpeg::executable();
+            if (ffmpegExe.isEmpty()) return;
+            download->hide();
+            sub->setText(about);
+            format->insertItem(0, "MP4 video", "mp4");
+            format->insertItem(1, "Animated GIF", "gif");
+            format->setCurrentIndex(0);
+            dlg.adjustSize();
+        });
+    }
     if (dlg.exec() != QDialog::Accepted) return;
 
     const QString kind = format->currentData().toString();
@@ -223,12 +263,11 @@ void TimelineBar::exportRun() {
                             "-s", QString("%1x%2").arg(size.width()).arg(size.height()),
                             "-r", QString::number(rate), "-i", "-"};
         if (kind == "mp4")
-            args << "-c:v" << "libx264" << "-preset" << "slow" << "-tune" << "animation" << "-crf" << "16"
-                 << "-pix_fmt" << "yuv420p" << "-movflags" << "+faststart" << out;
+            args << ffmpeg::mp4Args(ffmpeg::videoEncoder(ffmpeg::encoderList(ffmpegExe)), size, rate) << out;
         else
             args << "-vf" << "split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer"
                  << "-loop" << "0" << out;
-        proc.start(ffmpeg, args);
+        proc.start(ffmpegExe, args);
         if (!proc.waitForStarted()) {
             QMessageBox::warning(this, "Export Video", "Could not start ffmpeg.");
             return;
@@ -277,4 +316,69 @@ void TimelineBar::exportRun() {
     if (cancelled) { emit statusMessage("Export cancelled", false); return; }
     emit statusMessage(QString("Exported %1 frames (%2 × %3) to %4").arg(count).arg(size.width()).arg(size.height())
                            .arg(QDir::toNativeSeparators(out)), true);
+}
+
+bool TimelineBar::installFfmpeg(QWidget* parent) {
+#ifdef MS_COMPONENTS
+    if (!m_components || m_components->busy()) return false;
+    for (;;) {
+        QProgressDialog progress("Starting…", "Cancel", 0, 0, parent);
+        progress.setWindowTitle("Download ffmpeg");
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(0);
+        progress.setAutoClose(false);
+        progress.setAutoReset(false);
+        progress.setMinimumWidth(420);
+        progress.setAccessibleName("ffmpeg download progress");
+        bool ok = false;
+        QString message;
+        QEventLoop loop;
+        auto onProgress = connect(m_components, &ComponentManager::progress, &progress,
+            [&progress](ComponentManager::Stage stage, qint64 done, qint64 total) {
+                const auto mb = [](qint64 b) { return QString::number(double(b) / (1024.0 * 1024.0), 'f', 0) + " MB"; };
+                switch (stage) {
+                case ComponentManager::Stage::Downloading:
+                    progress.setLabelText(total > 0 ? QString("Downloading ffmpeg: %1 of %2").arg(mb(done), mb(total))
+                                                    : QString("Downloading ffmpeg: %1").arg(mb(done)));
+                    break;
+                case ComponentManager::Stage::Verifying: progress.setLabelText("Checking the download…"); break;
+                case ComponentManager::Stage::Extracting: progress.setLabelText("Unpacking…"); break;
+                case ComponentManager::Stage::Checking: progress.setLabelText("Checking that ffmpeg runs…"); break;
+                }
+                if (total > 0) {
+                    progress.setRange(0, 1000);
+                    progress.setValue(int(1000.0 * double(done) / double(total)));
+                } else {
+                    progress.setRange(0, 0);
+                }
+            });
+        auto onFinished = connect(m_components, &ComponentManager::finished, &loop,
+            [&](bool success, const QString& msg) {
+                ok = success;
+                message = msg;
+                loop.quit();
+            });
+        connect(&progress, &QProgressDialog::canceled, &loop, [this] { m_components->cancel(); });
+        progress.show();
+        const bool started = m_components->install(ffmpeg::kId);
+        if (started) loop.exec();
+        disconnect(onProgress);
+        disconnect(onFinished);
+        if (!started) return false;
+        const bool cancelled = progress.wasCanceled();
+        progress.close();
+        if (ok) {
+            emit statusMessage(message, true);
+            return true;
+        }
+        if (cancelled) return false;
+        QMessageBox box(QMessageBox::Warning, "Download ffmpeg", "ffmpeg could not be installed.\n\n" + message,
+                        QMessageBox::Retry | QMessageBox::Cancel, parent);
+        box.setDefaultButton(QMessageBox::Retry);
+        if (box.exec() != QMessageBox::Retry) return false;
+    }
+#else
+    Q_UNUSED(parent)
+    return false;
+#endif
 }

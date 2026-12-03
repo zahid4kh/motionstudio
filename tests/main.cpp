@@ -29,7 +29,9 @@
 #include "io/RobotFormats.h"
 #include "import/StepImporter.h"
 #include "import/StepBackend.h"
+#include "io/Ffmpeg.h"
 #ifdef MS_COMPONENTS
+#include <FfmpegRuntime.h>
 #include "io/ComponentManager.h"
 #include "import/OcctComponent.h"
 #include <OcctRuntime.h>
@@ -3079,6 +3081,32 @@ TEST(stepBackendSaysWhyItCantLoad) {
 }
 #endif
 
+// ── Video export: the encoder ffmpeg offers ─────────────────────────────────
+
+TEST(ffmpegPicksTheBestH264Encoder) {
+    const QString header = "Encoders:\n V..... = Video\n A..... = Audio\n ------\n";
+    const QString x264 = " V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC (codec h264)\n";
+    const QString openh264 = " V....D libopenh264          OpenH264 H.264 / AVC / MPEG-4 AVC (codec h264)\n";
+    const QString mf = " V....D h264_mf              H264 via MediaFoundation (codec h264)\n";
+    const QString mpeg4 = " V....D mpeg4                MPEG-4 part 2\n";
+    const QString audio = " A....D libx264x             not a video encoder\n";
+    CHECK(ffmpeg::videoEncoder(header + mpeg4 + mf + openh264 + x264) == "libx264");
+    CHECK(ffmpeg::videoEncoder(header + mpeg4 + mf + openh264) == "libopenh264");
+    CHECK(ffmpeg::videoEncoder(header + mpeg4 + mf) == "h264_mf");
+    CHECK(ffmpeg::videoEncoder(header + mpeg4 + audio) == "mpeg4");
+    CHECK(ffmpeg::videoEncoder("") == "mpeg4");
+    CHECK(ffmpeg::videoEncoder(header + mpeg4 + QString(x264).replace("\n", "\r\n")) == "libx264");   // Windows line ends
+
+    const QStringList x = ffmpeg::mp4Args("libx264", QSize(1920, 1080), 30);
+    CHECK(x.join(' ') == "-c:v libx264 -preset slow -tune animation -crf 16 -pix_fmt yuv420p -movflags +faststart");
+    const QStringList o = ffmpeg::mp4Args("libopenh264", QSize(1920, 1080), 30);
+    CHECK(o.contains("-b:v") && o.at(o.indexOf("-b:v") + 1) == "12441600");   // 0.2 bits per pixel
+    CHECK(o.contains("yuv420p") && !o.contains("-crf"));
+    const QStringList small = ffmpeg::mp4Args("h264_mf", QSize(320, 240), 15);
+    CHECK(small.at(small.indexOf("-b:v") + 1) == "2000000");   // at least 2 Mbit/s
+    CHECK(ffmpeg::mp4Args("mpeg4", QSize(1280, 720), 24).contains("-q:v"));
+}
+
 // ── Optional components installed from inside the app ────────────────────────
 
 #ifdef MS_COMPONENTS
@@ -3146,6 +3174,33 @@ TEST(componentsMapTheOfficialOcctZip) {
     if (before.isValid()) settings.setValue("occt/dir", before);
     else settings.remove("occt/dir");
 #endif
+}
+
+TEST(componentsMapTheFfmpegZip) {
+    using ffmpeg::mapZipEntry;
+    const QString top = "ffmpeg-n8.1.3-1018-g945159fc5b-win64-lgpl-shared-8.1/";
+    CHECK(mapZipEntry(top + "bin/ffmpeg.exe") == "bin/ffmpeg.exe");
+    CHECK(mapZipEntry(top + "bin/avcodec-62.dll") == "bin/avcodec-62.dll");
+    CHECK(mapZipEntry(top + "bin/swscale-9.dll") == "bin/swscale-9.dll");
+    CHECK(mapZipEntry(top + "LICENSE.txt") == "licenses/ffmpeg/LICENSE.txt");
+    CHECK(mapZipEntry(top + "bin/ffplay.exe").isEmpty());
+    CHECK(mapZipEntry(top + "bin/ffprobe.exe").isEmpty());
+    CHECK(mapZipEntry(top + "lib/avcodec.lib").isEmpty());
+    CHECK(mapZipEntry(top + "doc/ffmpeg.html").isEmpty());
+    CHECK(mapZipEntry(top + "presets/libvpx-720p.ffpreset").isEmpty());
+    CHECK(mapZipEntry(top + "include/libavcodec/avcodec.h").isEmpty());
+    const ComponentManager::Component c = ffmpeg::component();
+    CHECK(c.id == "ffmpeg" && c.version == ffmpegruntime::kVersion);
+    CHECK(c.sources.size() == 1 && c.sources.first().sha256.size() == 64 && c.sources.first().size > 0);
+    CHECK(c.requiredFiles.contains("bin/ffmpeg.exe") && c.requiredFiles.contains("bin/avcodec-62.dll"));
+    CHECK(c.requiredFiles.contains("licenses/ffmpeg/LICENSE.txt"));
+    // A folder whose ffmpeg.exe isn't a program fails the check, so it isn't kept
+    QTemporaryDir tmp;
+    QDir(tmp.path()).mkpath("bin");
+    QFile fake(tmp.filePath("bin/ffmpeg.exe"));
+    CHECK(fake.open(QIODevice::WriteOnly) && fake.write("not a program") > 0);
+    fake.close();
+    CHECK(!c.check(tmp.path()).isEmpty());
 }
 
 TEST(componentsInstallVerifiedAndWhole) {

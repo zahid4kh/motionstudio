@@ -794,7 +794,7 @@ Scripts go in `scripts\win\package\` (gitignored). Committed inputs (the
 
 ## 11. Phase 9 + 10: optional extras (ask the owner before starting)
 
-- [ ] **ffmpeg as a component.** Reuse `ComponentManager`: an LGPL static
+- [x] **ffmpeg as a component.** Reuse `ComponentManager`: an LGPL static
       `ffmpeg.exe` (pinned build, hash in CMake). The Export Video dialog
       (`TimelineBar.cpp:117`) offers "Download ffmpeg (NN MB) for MP4 and GIF"
       instead of "Install ffmpeg". Look in the components folder before
@@ -1059,3 +1059,30 @@ with the installed build:
   (install into a path with a space and an umlaut, Windows-only PATH, server,
   STEP import with and without `--occt`, the app's window, uninstall) passes.
   Not done yet: a clean Windows (Sandbox/VM) without Visual Studio.
+- Phase 9 ffmpeg: `ffmpeg::component()` (`src/io/Ffmpeg.{h,cpp}`) pins
+  FFmpeg-Builds' month-end LGPL build autobuild-2026-11-30-12-45, n8.1.3
+  (`cmake/FfmpegRuntime.cmake`, 81,589,449 bytes, sha256 ee25bbe9…). It's
+  the *shared* zip rather than a static ffmpeg.exe: 78 MB to download instead
+  of 171 MB. Only `bin/ffmpeg.exe`, its seven DLLs (avcodec-62, avformat-62,
+  avutil-60, avfilter-11, avdevice-62, swresample-6, swscale-9) and
+  `LICENSE.txt` are kept, in `<components>/ffmpeg/8.1.3`. The install's check
+  runs `ffmpeg -version`, so a folder that doesn't run isn't kept. FFmpeg-Builds
+  deletes its daily builds within weeks but keeps month-end ones for about two
+  years (its list went back to 2025-01), so move the pin forward before then.
+  `ffmpeg/downloadUrl` overrides the URL. The build is `--enable-version3`
+  (LGPL v3), and the app only runs it as a separate program the user
+  downloads, so nothing of it ships in the installer.
+- That build has no libx264 (GPL). It has libopenh264, h264_mf (Media
+  Foundation), the GPU encoders and mpeg4. `ffmpeg::videoEncoder` reads
+  `ffmpeg -encoders` at export time and takes libx264 (Linux system ffmpeg:
+  same arguments as before, CRF 16), else libopenh264, else h264_mf, else
+  mpeg4. The bitrate encoders get about 0.2 bits per pixel (12.4 Mbit/s at
+  1080p30, at least 2 Mbit/s). The format item is now "MP4 video" because
+  mpeg4 isn't H.264. GIF uses only built-in filters (palettegen/paletteuse).
+- Export Video: `ffmpeg::executable()` looks in the components folder, then
+  `PATH`. Without ffmpeg on Windows the dialog says MP4 and GIF need it and
+  offers **Download ffmpeg (78 MB)**. That opens a progress dialog (stage,
+  MB, Cancel); failures offer Retry. When it finishes, MP4 and GIF appear in
+  the same dialog. Linux keeps the old "install ffmpeg" text. Tests:
+  `ffmpegPicksTheBestH264Encoder`, `componentsMapTheFfmpegZip` (including a
+  fake ffmpeg.exe failing the check).

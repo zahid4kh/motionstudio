@@ -16,6 +16,7 @@
 #include "ui/StepSupportDialog.h"
 #ifdef MS_COMPONENTS
 #include "io/ComponentManager.h"
+#include "io/Ffmpeg.h"
 #include "import/OcctComponent.h"
 #endif
 #include "ui/ImportProgressDialog.h"
@@ -877,6 +878,12 @@ void MainWindow::buildStatusBar() {
         const QString mirror = QSettings("MotionStudio", "MotionStudio").value("occt/downloadUrl").toString();
         if (!mirror.isEmpty()) m_components->setUrlOverride(occtcomponent::kId, mirror);
     }
+    m_components->add(ffmpeg::component());
+    {
+        const QString mirror = QSettings("MotionStudio", "MotionStudio").value("ffmpeg/downloadUrl").toString();
+        if (!mirror.isEmpty()) m_components->setUrlOverride(ffmpeg::kId, mirror);
+    }
+    m_timeline->setComponents(m_components);
 #endif
     m_api = new ApiServer(m_scene, m_sim, this);
     connect(m_api, &ApiServer::clientsChanged, this, &MainWindow::updateApiLabel);

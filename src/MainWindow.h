@@ -114,7 +114,7 @@ private:
     class OpcUaServer* m_opcua = nullptr;
     QLabel*  m_opcuaLabel = nullptr;
     class ApiServer* m_api = nullptr;   // the robot API (Tools › Robot API)
-    class ComponentManager* m_components = nullptr;   // in-app OpenCASCADE install (Windows; else null)
+    class ComponentManager* m_components = nullptr;   // in-app OpenCASCADE and ffmpeg install (Windows; else null)
     QLabel*  m_apiLabel = nullptr;
     class RobotAnalyzerDialog* m_robotAnalyzer = nullptr;   // Tools › Analyze Robot (non-modal, reused)
     QDockWidget*      m_hierarchyDock  = nullptr;
