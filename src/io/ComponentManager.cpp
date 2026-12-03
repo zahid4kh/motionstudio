@@ -194,6 +194,14 @@ bool ComponentManager::install(const QString& id) {
         return true;
     }
     m_job.source = *src;
+    {   // installing again cancels a removal scheduled for the next start
+        QSettings settings("MotionStudio", "MotionStudio");
+        QStringList pending = settings.value("components/pendingRemoval").toStringList();
+        if (pending.removeAll(versionDir(id)) > 0) {
+            if (pending.isEmpty()) settings.remove("components/pendingRemoval");
+            else settings.setValue("components/pendingRemoval", pending);
+        }
+    }
     if (!m_override.value(id).isEmpty()) m_job.source.url = m_override.value(id);
     const QUrl url(m_job.source.url);
     QString name = url.fileName();

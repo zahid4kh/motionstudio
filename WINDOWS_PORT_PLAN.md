@@ -690,7 +690,7 @@ Follow the theme rules: object names and properties, no `setStyleSheet`,
 `Theme::icon` with Lucide SVGs (add any new icon to `resources/icons` and
 `resources.qrc`).
 
-- [ ] **Tools › STEP Import Support…** (and a link from Help › About) opens one
+- [x] **Tools › STEP Import Support…** (and a link from Help › About) opens one
       dialog that shows the current state:
   - **Ready**: "STEP import is ready: OpenCASCADE 7.9.3, installed in …"
     Buttons: [Open folder] [Check files] [Remove].
@@ -707,7 +707,7 @@ Follow the theme rules: object names and properties, no `setStyleSheet`,
   - **Broken**: what is wrong (missing `TKDESTEP.dll`, version mismatch),
     [Repair] (reinstall) and [Remove].
   - **No plugin** (built without STEP): explain it and show nothing else.
-- [ ] **Importing without OCCT.** File › Import STEP…, a `.step` dropped on the
+- [x] **Importing without OCCT.** File › Import STEP…, a `.step` dropped on the
       window, `MotionStudio.exe part.step` from Explorer, and Insert Component
       if it ever imports STEP: when `available()` is false, ask
       *"Importing STEP files needs OpenCASCADE, a free CAD kernel (NN MB
@@ -1024,3 +1024,13 @@ with the installed build:
   anything is written. Speed and time left are left to the dialog (it has
   `progress(stage, done, total)` and a clock). Hashes of every file are
   checked at install only; `detect` only checks that the files exist.
+- Phase 7 UI: `StepSupportDialog` (`src/ui/`, built on Linux too, where it only
+  shows Built in / No plugin). Help › About shows the STEP state and names the
+  menu item instead of a link (QMessageBox::about has no button for it).
+  `StepSupportDialog::offerInstall` is the one place that asks; File › Import
+  STEP, drops and `MotionStudio.exe part.step` all go through
+  `importStepFile`, so all three carry on with the file after installing.
+  Remove while the DLLs are loaded schedules the folder for the next start;
+  installing again drops that. Checked in the app with `occt/downloadUrl` at a
+  `file://` copy of the official zip: install ~2 s, 32 DLLs + 8 licence texts,
+  import in the same run, Remove → removed at the next start.

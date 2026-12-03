@@ -13,6 +13,11 @@
 #include "serialization/ProjectSerializer.h"
 #include "import/StepImporter.h"
 #include "import/StepBackend.h"
+#include "ui/StepSupportDialog.h"
+#ifdef MS_COMPONENTS
+#include "io/ComponentManager.h"
+#include "import/OcctComponent.h"
+#endif
 #include "ui/ImportProgressDialog.h"
 #include "ui/TemplateDialog.h"
 #include "ui/robot/RobotBuilderDialog.h"
@@ -359,6 +364,14 @@ void MainWindow::buildToolsMenu() {
         ->setToolTip("Connect to an OPC UA server (this app's or a PLC's), watch and write its values");
     tools->addAction(Theme::icon("square-terminal"), "Robot &API (Python, C++, Kotlin)…", this, &MainWindow::openRobotApi)
         ->setToolTip("Control robots and stations from your own programs");
+    tools->addSeparator();
+    tools->addAction(Theme::icon("package"), "&STEP Import Support…", this, &MainWindow::openStepSupport)
+        ->setToolTip("Install OpenCASCADE, which STEP import needs, or see where it comes from");
+}
+
+void MainWindow::openStepSupport() {
+    StepSupportDialog dlg(m_components, this);
+    dlg.exec();
 }
 
 void MainWindow::openRobotBuilder() {
@@ -506,9 +519,19 @@ void MainWindow::buildHelpMenu() {
     help->addAction(Theme::icon("info"), "&About MotionStudio", this, [this]{
         QMessageBox::about(this, "About MotionStudio",
             QString("<b>MotionStudio %1</b><p>Build, automate and simulate machines: joints, actuators, "
-                    "poses, PLC-style sequences and MuJoCo physics.</p><p>Graphics: %2</p>")
+                    "poses, PLC-style sequences and MuJoCo physics.</p><p>Graphics: %2</p>"
+                    "<p>STEP import: %3 (Tools › STEP Import Support)</p>")
                 .arg(QApplication::applicationVersion(),
-                     (m_viewport->glInfo().isEmpty() ? QString("not started yet") : m_viewport->glInfo()).toHtmlEscaped()));
+                     (m_viewport->glInfo().isEmpty() ? QString("not started yet") : m_viewport->glInfo()).toHtmlEscaped(),
+                     [] {
+                         const StepBackend::Status s = StepBackend::status();
+                         switch(s.state){
+                         case StepBackend::State::Ready:   return "OpenCASCADE " + s.occtVersion;
+                         case StepBackend::State::BuiltIn: return "built in, OpenCASCADE " + s.occtVersion;
+                         case StepBackend::State::NoPlugin: return QString("not available in this build");
+                         default: return QString("OpenCASCADE isn't installed");
+                         }
+                     }().toHtmlEscaped()));
     });
 }
 
@@ -845,6 +868,16 @@ void MainWindow::buildStatusBar() {
     m_apiLabel->setToolTip("Programs can control the model through the robot API (Tools › Robot API)");
     m_apiLabel->hide();
     statusBar()->addPermanentWidget(m_apiLabel);
+#ifdef MS_COMPONENTS
+    // Before anything loads STEP import: finish a removal the last run scheduled
+    m_components = new ComponentManager(this);
+    m_components->add(occtcomponent::make());
+    m_components->removePending();
+    {
+        const QString mirror = QSettings("MotionStudio", "MotionStudio").value("occt/downloadUrl").toString();
+        if (!mirror.isEmpty()) m_components->setUrlOverride(occtcomponent::kId, mirror);
+    }
+#endif
     m_api = new ApiServer(m_scene, m_sim, this);
     connect(m_api, &ApiServer::clientsChanged, this, &MainWindow::updateApiLabel);
     // Programs that build scenes: they never throw away unsaved work unasked
@@ -1079,11 +1112,8 @@ int MainWindow::addImportedPart(const StepImporter::Part& part, int parentId) {
 
 void MainWindow::importStepFile(const QString& path) {
     // Tried again each time, so OpenCASCADE installed meanwhile works at once
-    const StepBackend::Status step = StepBackend::load();
-    if(step.state != StepBackend::State::Ready && step.state != StepBackend::State::BuiltIn){
-        QMessageBox::warning(this, "STEP Import Unavailable", step.message);
-        return;
-    }
+    // Without it: offer to install it, then carry on with this file
+    if(!StepSupportDialog::offerInstall(m_components, this)) return;
     if(m_stepWatcher){
         showStatus("A STEP import is already in progress", false);
         return;
