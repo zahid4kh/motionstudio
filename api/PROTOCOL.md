@@ -237,7 +237,7 @@ Notes:
 | `expr.functions` | — | `{functions, notes}` |
 | `expr.eval` | `text` | `{value, time}` on the running automation (`not_running` when stopped) |
 | `sim.step` | `count?` (1) | runs that many 16 ms scans, then pauses; the state |
-| `sequence.status` | `name` | `{name, active, state, enabled, cycles, cycleStart, lastCycleTime, detail?, criticalPath: [operation names], criticalBusy, operations: [{index, name, type, state, detail?, start, end, lastStart?, lastEnd?, progress?}]}` |
+| `sequence.status` | `name` | `{name, active, state, enabled, cycles, cycleStart, lastCycleTime, detail?, startCondition?, enableCondition?, criticalPath: [operation names], criticalBusy, operations: [{index, name, type, state, detail?, start, end, lastStart?, lastEnd?, progress?}]}` |
 | `runtime.status` | — | `{active, running, time, speed, operations, warnings, held: [{part, gripper}], moving, sources: [{name, count}], sinks, sequences: [{name, state, cycles, lastCycleTime}]}` |
 | `sensor.read` | `name` | `{name, type, active, object, distance? (mm), pose? (position sensors)}`: what it sees now, stopped too |
 | `timeline.info` | — | `{frames, duration, frame, time, scrubbing, active}`: every scan since Play is recorded until Reset |

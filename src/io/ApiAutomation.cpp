@@ -254,6 +254,9 @@ QJsonValue ApiServer::sequenceStatus(const QJsonObject& p, Call&) {
         o["cycleStart"] = timeOrNull(st.cycleStart);
         o["lastCycleTime"] = std::round(st.lastCycleTime * 1000) / 1000;
         if (!st.detail.isEmpty()) o["detail"] = st.detail;
+        // The conditions it waits on, so a caller can see what to set
+        if (!seq->startCondition.isEmpty()) o["startCondition"] = seq->startCondition;
+        if (!seq->enableCondition.isEmpty()) o["enableCondition"] = seq->enableCondition;
         QJsonArray path;
         for (int opId : st.criticalPath)
             for (const Operation& op : seq->operations) if (op.id == opId) path.append(op.name);
