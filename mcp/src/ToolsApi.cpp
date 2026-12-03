@@ -418,6 +418,131 @@ std::vector<Tool> readTools() {
     };
 }
 
+std::vector<Tool> editTools() {
+    const QJsonObject rename = str("A new name (expressions that use the old one are rewritten).");
+    const QJsonObject feature = object(
+        "A feature on a part: {object, kind (plane | axis | circle | point), point {x, y, z} mm, direction {x, y, z} "
+        "(a plane's outward normal, an axis or a round edge's axis; not for points), frame? (default world)}. "
+        "object_features finds them on CAD parts.",
+        {{"object", str("The part.")}, {"kind", str("", {"plane", "axis", "circle", "point"})},
+         {"point", vec3("mm")}, {"direction", vec3("unit-free direction")}, {"frame", str("\"world\" (default) or an object.")}},
+        {"object", "kind", "point"});
+    return {
+        T("signal_define", "signal.define").set("automation").idempotent()
+            .title("Change a signal")
+            .desc("Changes a signal's kind, type, initial value, expression, description or Modbus address, or renames it "
+                  "(expressions follow). Sensors: sensor_set.")
+            .arg("name", str("The signal."), true).arg("rename", rename)
+            .arg("kind", str("", {"input", "internal", "derived"})).arg("type", str("", {"bool", "int", "real"}))
+            .arg("value", any("Initial value (number or true/false)."))
+            .arg("expression", kExpr).arg("description", str("For people."))
+            .arg("address", any("Modbus address, or null to remove it.")),
+        T("sensor_set", "sensor.set").set("automation").idempotent()
+            .title("Change a sensor")
+            .desc("Changes a sensor in place: type, mount, ray (at, direction, range) or zone (at, size, bounds), what it "
+                  "detects, or its name. What is left out stays. With `frame`, give at/direction/size again.")
+            .arg("name", str("The sensor."), true).arg("rename", rename)
+            .arg("type", str("", {"beam", "distance", "zone", "position"}))
+            .arg("mount", str("The object it is fixed to.")).arg("at", vec3("mm")).arg("direction", vec3("Ray direction."))
+            .arg("range", num("Ray length, mm.")).arg("size", vec3("Zone size, mm.")).arg("bounds", boolean("Zone = the mount's box."))
+            .arg("frame", str("Frame of at/direction/size (default: the mount's).")).arg("detects", str("\"any\", \"bodies\" or an object."))
+            .arg("description", str("For people.")),
+        T("source_set", "source.set").set("automation").idempotent()
+            .title("Change a part source")
+            .desc("Changes a source: template, interval (s) or trigger (expression), enable, max, whenClear, name.")
+            .arg("name", str("The source."), true).arg("rename", rename)
+            .arg("template", str("The object to copy.")).arg("interval", numOrExpr("Seconds between copies."))
+            .arg("trigger", kExpr).arg("enable", kExpr).arg("max", integer("At most this many (0: no limit)."))
+            .arg("whenClear", boolean("Wait until the spot is clear.")),
+        T("sink_set", "sink.set").set("automation").idempotent()
+            .title("Change a part sink")
+            .desc("Changes a sink's zone, which source's copies it takes (null: any part), enable or name.")
+            .arg("name", str("The sink."), true).arg("rename", rename)
+            .arg("mount", str("The object it is fixed to.")).arg("at", vec3("mm")).arg("size", vec3("mm"))
+            .arg("bounds", boolean("Zone = the mount's box.")).arg("frame", str("Frame of at/size."))
+            .arg("source", any("A source's name, or null for any part.")).arg("enable", kExpr),
+        T("sequence_set", "sequence.set").set("automation").idempotent()
+            .title("Change a sequence's settings")
+            .desc("Changes loop, enable and start conditions or the name of a sequence, keeping its operations. To change "
+                  "operations, send the whole list again with sequence_add (replace: true).")
+            .arg("name", str("The sequence."), true).arg("rename", rename)
+            .arg("loop", boolean("Start again after each cycle.")).arg("enable", kExpr)
+            .arg("start", str("Expression that starts a cycle (rising edge); empty: right away.")),
+        T("pose_teach_on_part", "pose.teachOnPart").set("automation")
+            .title("Teach a pose on a part")
+            .desc("Stores where the robot's tool is now relative to a part. A moveL or moveToPose to this pose then goes there "
+                  "relative to wherever the part is when it runs (or a copy a sensor sees): picking parts that arrive anywhere. "
+                  "Jog the robot onto the part first (tool_move_linear).")
+            .arg("name", str("Pose name."), true).arg("part", str("The part (object name, path or #id)."), true)
+            .arg("robot", kRobot).arg("tool", kTool).arg("replace", boolean("Overwrite a pose with this name.")),
+        T("joints_store_init", "joints.storeInit").set("mechanics").idempotent()
+            .title("Keep joint values as the start")
+            .desc("Stores the joints' current values as their initial values (where they start on Play and return on Reset). "
+                  "Only one robot's with `robot`.")
+            .arg("robot", kRobot),
+        T("joints_to_init", "joints.toInit").set("mechanics").idempotent()
+            .title("Joints back to the start")
+            .desc("Moves the joints back to their initial values (only one robot's with `robot`), without simulating.")
+            .arg("robot", kRobot),
+        T("mate_add", "mate.add").set("mechanics")
+            .title("Mate two parts")
+            .desc("An assembly constraint: moves the `moving` part (or its subassembly) so its feature meets the `fixed` one: "
+                  "flush (planes together, offset = gap), concentric (axes on one line), insert (round edges: bolt in hole), "
+                  "coincident (points), parallel, perpendicular. Solves at once; mated parts keep only their free motion.")
+            .arg("moving", feature, true).arg("fixed", feature, true)
+            .arg("type", str("Default: the usual one for the two features.", {"flush", "concentric", "insert", "coincident", "parallel", "perpendicular"}))
+            .arg("aligned", boolean("Directions the same way (level faces) instead of against each other."))
+            .arg("offset", num("mm: flush gap, insert depth.")).arg("name", str("Mate name (default Mate<n>).")),
+        T("mate_list", "mate.list").set("mechanics").readOnly()
+            .title("List mates").desc("Every mate with its features in world coordinates and whether it is satisfied."),
+        T("mate_set", "mate.set").set("mechanics").idempotent()
+            .title("Change a mate").desc("Changes a mate's type, aligned, offset (mm), enabled or name, and solves again.")
+            .arg("mate", str("The mate's name."), true).arg("type", str("", {"flush", "concentric", "insert", "coincident", "parallel", "perpendicular"}))
+            .arg("aligned", boolean("Same-way directions.")).arg("offset", num("mm")).arg("enabled", boolean("On."))
+            .arg("rename", str("New name.")),
+        T("mate_remove", "mate.remove").set("mechanics").destructive()
+            .title("Remove a mate").desc("Removes a mate; the parts stay where they are.")
+            .arg("mate", str("The mate's name."), true),
+        T("assembly_solve", "assembly.solve").set("mechanics").idempotent()
+            .title("Solve the mates").desc("Moves parts until every enabled mate holds; reports the ones that conflict."),
+        T("scene_raycast", "scene.raycast").set("objects").readOnly()
+            .title("Cast a ray")
+            .desc("What a ray from a point along a direction hits first: {hit, object, id, distance (mm), point}. Use it to find "
+                  "surfaces, heights and what is in the way.")
+            .arg("from", vec3("Start point, mm."), true).arg("direction", vec3("Direction."), true)
+            .arg("frame", str("\"world\" (default) or an object.")).arg("range", num("Longest distance, mm."))
+            .arg("ignore", str("Skip this object and everything below it.")),
+        T("measure_distance", "measure.distance").set("objects").readOnly()
+            .title("Measure")
+            .desc("Distance between two objects' origins (or points {x, y, z} mm in the world): {distance, delta}, and for two "
+                  "objects the gap between their world bounding boxes (0 when they overlap).")
+            .arg("a", any("An object (name, path, #id) or a point {x, y, z} in mm."), true)
+            .arg("b", any("An object or a point."), true),
+        T("object_show_all", "object.showAll").set("objects").idempotent()
+            .title("Show hidden objects").desc("Shows every hidden object (only below `under` if given). {shown: n}.")
+            .arg("under", str("Only below this object.")),
+        T("scene_export", "scene.export").set("project")
+            .title("Export URDF or MJCF")
+            .desc("Writes the scene as a robot description: URDF (.urdf) or MJCF (.xml, MuJoCo), with a meshes/ folder of STL "
+                  "files next to it. Joint values are taken as 0.")
+            .arg("path", str("Absolute path of the file to write."), true)
+            .arg("format", str("Default: from the file's extension.", {"urdf", "mjcf"})),
+        T("template_open", "template.open").set("project").destructive()
+            .title("Open a starter project")
+            .desc("Replaces the scene with a shipped template (template_list): a working example to learn from or start with. "
+                  "Fails with \"unsaved\" if the open project has unsaved changes unless discard is true (ask first).")
+            .arg("template", str("Its id or name (\"robot_cell\")."), true)
+            .arg("discard", boolean("Throw away unsaved changes (ask the user first).")),
+        T("component_insert", "component.insert").set("project")
+            .title("Insert a component")
+            .desc("Adds a library component (component_list: grippers, conveyors, sensors …) with its joints, actuators and "
+                  "sensors; clashing names get a suffix. Returns its top object.")
+            .arg("component", str("Its id or name (\"parallel_gripper\")."), true)
+            .arg("parent", str("Put it under this object.")).arg("position", pose("Where (in the parent's frame or `frame`)."))
+            .arg("frame", kPlaceFrame),
+    };
+}
+
 std::vector<Tool> simulationTools() {
     return {
         T("sim_state", "sim.state").set("simulation").readOnly()
@@ -627,7 +752,7 @@ const QStringList& methodsWithoutTool() {
 
 std::vector<Tool> apiTools() {
     std::vector<Tool> all;
-    for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), readTools(), simulationTools(),
+    for (auto group : {projectTools(), objectTools(), mechanicsTools(), automationTools(), readTools(), editTools(), simulationTools(),
                        robotTools(), walkingTools(), motionTools()})
         for (Tool& t : group) all.push_back(std::move(t));
     return all;
