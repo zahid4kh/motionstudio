@@ -318,18 +318,18 @@ config", "Windows app icon and version info".
 
 ## 5. Phase 2: dev loop on Windows
 
-- [ ] `scripts\win\build\run.ps1` (and a tiny `run.bat` next to it that
+- [x] `scripts\win\build\run.ps1` (and a tiny `run.bat` next to it that
       calls it, so a double-click works). It configures with the preset, builds
       and runs `build\MotionStudio.exe` with arguments passed through. It sets
       up the MSVC environment itself (`vswhere` → `Launch-VsDevShell.ps1`), so
       it works from any terminal. It puts Qt's `bin` on `PATH` for the session
       only, so the dev build runs without `windeployqt`.
-- [ ] `scripts\win\build\build.ps1` (build only, `-Release`/`-Debug`) and
+- [x] `scripts\win\build\build.ps1` (build only, `-Release`/`-Debug`) and
       `scripts\win\test\test.ps1` (build, then run `MotionStudioTests.exe`
       with an optional name filter; exit code = the tests').
 - [ ] Optional: a `deploy-dev` CMake target that runs `windeployqt` on `build\`,
       so the exe starts from Explorer.
-- [ ] README: a **Building on Windows** section (prerequisites from Phase 0,
+- [x] README: a **Building on Windows** section (prerequisites from Phase 0,
       then the plain `cmake --preset …` / `cmake --build …` / run / test
       commands, since the scripts aren't committed).
 
@@ -540,7 +540,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
     OCCT loads: tbb, jemalloc, freetype, FreeImage, ffmpeg, openvr), the
     licence texts and `data\step`; writes `VERSION.txt`;
   - if `<Dir>` already holds a valid 7.9.3, says so and does nothing.
-- [ ] **Manual steps.** The script isn't committed, so for everyone else
+- [x] **Manual steps.** The script isn't committed, so for everyone else
       these steps *are* the guide. They go in the README (Building on Windows
       → OpenCASCADE), written step by step:
   1. Open https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V7_9_3.
@@ -553,7 +553,7 @@ holds the OCCT headers, libs and DLLs plus a `3rdparty-vc14-64` folder.
      output must say "OpenCASCADE 7.9.3 found".
   6. If it says "not found", list the three files CMake looks for, so the
      reader can compare.
-- [ ] Also note **vcpkg** (`vcpkg install opencascade:x64-windows`) as an
+- [x] Also note **vcpkg** (`vcpkg install opencascade:x64-windows`) as an
       alternative for people who already use it. It's found through
       `find_package(OpenCASCADE CONFIG)`; mention it, but don't make it the main
       route.
@@ -877,7 +877,7 @@ with the installed build:
 | Python | 3.15.2 |
 | MuJoCo | 3.10.0 at `D:\mujoco-3.10.0` (zip SHA-256 5d938c75…762da91c, matches the release's .sha256) |
 | OCCT | 7.9.3 official prebuilt (vc14-64) at `D:\occt\7.9.3` (shared with plm-center) |
-| OCCT release zip SHA-256 (source B) | |
+| OCCT release zip SHA-256 (source B) | `afbef3457fbc4a2bdca0608e0fe284392f51e4c2c42ccbfb9df7168d8e4eb9b3`, 258 814 881 bytes (`opencascade-7.9.3-vc14-64-combined.zip`, the owner's copy in `D:\occt\7.9.3\_download`) |
 | OCCT runtime pack file, size, SHA-256 (source A) | |
 | open62541 | 1.4.16 |
 | Inno Setup | 6 (per user, `%LOCALAPPDATA%\Programs\Inno Setup 6`) |

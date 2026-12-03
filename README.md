@@ -118,6 +118,50 @@ LD_LIBRARY_PATH=~/mujoco-3.10.0/lib ./build/motionstudio-server templates/robot_
 
 Override the MuJoCo location with `-DMUJOCO_ROOT=<path>` or the `MUJOCO_ROOT` env var. MuJoCo and OpenCASCADE are detected at build time; the features that need them compile out when they are missing.
 
+### Building on Windows
+
+Prerequisites:
+
+- Visual Studio 2022 or newer (Build Tools or Community) with the **Desktop development with C++** workload. It brings MSVC, the Windows SDK, CMake and Ninja.
+- Qt 6 for **MSVC 2022 64-bit** with **Qt SVG** (Qt Online Installer). Tested with Qt 6.11.3.
+- Python 3 from python.org with "Add to PATH" ticked (open62541 needs it when CMake configures).
+- Git for Windows. Clone to a short path outside OneDrive, e.g. `D:\motionstudio`: building inside OneDrive is slow and runs into locked files.
+- Optional: [MuJoCo 3.10.0](https://github.com/google-deepmind/mujoco/releases) (`mujoco-3.10.0-windows-x86_64.zip`) extracted to `%USERPROFILE%\mujoco-3.10.0` (or anywhere, with `MUJOCO_ROOT` set to it). Without it the simulation is kinematic only.
+- Optional: OpenCASCADE 7.9.3 for STEP import (below).
+
+Open **x64 Native Tools Command Prompt** or **Developer PowerShell for VS** from the Start menu, then:
+
+```powershell
+cd D:\motionstudio
+$env:MS_QT_DIR = "C:\Qt\6.11.3\msvc2022_64"     # your Qt kit folder
+$env:MUJOCO_ROOT = "$env:USERPROFILE\mujoco-3.10.0"  # optional
+
+cmake --preset windows-release      # Ninja, RelWithDebInfo, into build\
+cmake --build build
+
+# Run: Qt's and MuJoCo's DLLs must be found (this session only)
+$env:PATH = "$env:MS_QT_DIR\bin;$env:MUJOCO_ROOT\bin;$env:PATH"
+build\MotionStudio.exe
+
+# Tests (exit code 0 = all passed; an optional name filter narrows them)
+build\MotionStudioTests.exe
+```
+
+CMake copies `mujoco.dll` next to the programs. To keep your paths out of the shared preset, put them in a `CMakeUserPresets.json` (not committed) with a preset that inherits `windows-release` and sets `MS_QT_DIR`, `MUJOCO_ROOT` and `MS_OCCT_DIR` under `"environment"`.
+
+#### OpenCASCADE (STEP import)
+
+MotionStudio uses the official prebuilt **OpenCASCADE 7.9.3** for Windows:
+
+1. Open https://github.com/Open-Cascade-SAS/OCCT/releases/tag/V7_9_3.
+2. Download `opencascade-7.9.3-vc14-64-combined.zip` (about 250 MB).
+3. Extract it anywhere outside OneDrive, e.g. `D:\occt-7.9.3-official`.
+4. Set `MS_OCCT_DIR` to the extracted `opencascade-7.9.3-vc14-64` folder, e.g. `$env:MS_OCCT_DIR = "D:\occt-7.9.3-official\opencascade-7.9.3-vc14-64"`. A folder with just `inc\`, `lib\` and `bin\` (OCCT's DLLs plus the third-party ones) works too.
+5. Delete `build\` (or `build\CMakeCache.txt`) and configure again. CMake must print `OpenCASCADE 7.9.3 found`.
+6. If it says "OpenCASCADE not found", check that these exist: `%MS_OCCT_DIR%\inc\Standard.hxx`, `%MS_OCCT_DIR%\inc\STEPCAFControl_Reader.hxx`, and `%MS_OCCT_DIR%\win64\vc14\lib\TKDESTEP.lib` (or `%MS_OCCT_DIR%\lib\TKDESTEP.lib`).
+
+To run a build with OpenCASCADE, also put its DLL folders on `PATH`: `%MS_OCCT_DIR%\win64\vc14\bin`, and under `3rdparty-vc14-64` the `bin` folders of `tbb-…`, `jemalloc-…`, `freetype-…`, `freeimage-…` and `ffmpeg-…`, plus `openvr-…\bin\win64` (or just `%MS_OCCT_DIR%\bin` for a folder with everything in `bin\`). If you already use vcpkg, `vcpkg install opencascade:x64-windows` works as well (found through its CMake package). `-DMOTIONSTUDIO_STEP=OFF` builds without STEP import.
+
 ## Quick start
 
 The fastest way in is a template: **File › Open Template…**, pick one (the 6-axis robot cell, a sensor & gripper cell, a part flow cell, a humanoid patrol, an indexing table, a pick & place arm, a pendulum, a solar system …), press **Play**, and switch **Start** ON in **Automation › Runtime** (Ctrl+J opens the panel).
