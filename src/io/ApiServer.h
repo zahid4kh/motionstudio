@@ -10,6 +10,7 @@
 #include <vector>
 #include "../automation/AutomationEngine.h"
 #include "../automation/Take.h"
+#include "../scene/Mate.h"
 #include <memory>
 
 class QTcpServer;
@@ -251,6 +252,29 @@ private:
     QJsonValue  componentList(const QJsonObject& p, Call& c);
     QJsonValue  helpTopics(const QJsonObject& p, Call& c);
     QJsonValue  helpGet(const QJsonObject& p, Call& c);
+    // Edit side (ApiEdit.cpp)
+    MateFeature featureParam(const QJsonObject& p, const QString& key);
+    QJsonObject mateJson(const Mate& m) const;
+    int         mateParam(const QJsonObject& p) const;
+    QJsonValue  signalDefine(const QJsonObject& p, Call& c);
+    QJsonValue  sensorSet(const QJsonObject& p, Call& c);
+    QJsonValue  sourceSet(const QJsonObject& p, Call& c);
+    QJsonValue  sinkSet(const QJsonObject& p, Call& c);
+    QJsonValue  sequenceSet(const QJsonObject& p, Call& c);
+    QJsonValue  poseTeachOnPart(const QJsonObject& p, Call& c);
+    QJsonValue  jointsStoreInit(const QJsonObject& p, Call& c);
+    QJsonValue  jointsToInit(const QJsonObject& p, Call& c);
+    QJsonValue  mateAdd(const QJsonObject& p, Call& c);
+    QJsonValue  mateList(const QJsonObject& p, Call& c);
+    QJsonValue  mateSet(const QJsonObject& p, Call& c);
+    QJsonValue  mateRemove(const QJsonObject& p, Call& c);
+    QJsonValue  assemblySolve(const QJsonObject& p, Call& c);
+    QJsonValue  sceneRaycast(const QJsonObject& p, Call& c);
+    QJsonValue  measureDistance(const QJsonObject& p, Call& c);
+    QJsonValue  objectShowAll(const QJsonObject& p, Call& c);
+    QJsonValue  sceneExport(const QJsonObject& p, Call& c);
+    QJsonValue  templateOpen(const QJsonObject& p, Call& c);
+    QJsonValue  componentInsert(const QJsonObject& p, Call& c);
     // A walk request for the robot in `p` with the gait options in `p`
     AutomationEngine::WalkRequest walkRequest(const QJsonObject& p, const Robot& r) const;
     QJsonValue submitWalk(const QJsonObject& p, Call& c, AutomationEngine::WalkRequest w, const QString& label);

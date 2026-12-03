@@ -3798,6 +3798,104 @@ TEST(apiServerReadsAutomationAndRuntime) {
     CHECK(errorCode(c.call("help.get", {{"topic", "nope"}})) == "not_found");
 }
 
+TEST(apiServerEditsDefinitionsMatesAndMore) {
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer server(&g, &sim);
+    PeerClient c(server);
+    auto ok = [](const QJsonObject& r) { if (r.contains("error")) std::printf("  %s\n", qPrintable(QJsonDocument(r).toJson(QJsonDocument::Compact))); return r.contains("result"); };
+
+    // Two boxes, one above the other
+    CHECK(ok(c.call("object.add", {{"type", "box"}, {"name", "Base"}, {"size", 200}})));
+    CHECK(ok(c.call("object.add", {{"type", "box"}, {"name", "Lid"}, {"size", QJsonObject{{"x", 200}, {"y", 50}, {"z", 200}}},
+                                   {"position", QJsonObject{{"x", 30}, {"y", 400}}}})));
+
+    // Signals: rename one and the expressions that use it follow
+    CHECK(ok(c.call("signal.add", {{"name", "Go"}, {"kind", "input"}})));
+    CHECK(ok(c.call("signal.add", {{"name", "Going"}, {"kind", "derived"}, {"expression", "Go && true"}})));
+    QJsonObject r = result(c.call("signal.define", {{"name", "Go"}, {"rename", "Run"}, {"description", "start it"}}));
+    CHECK(r.value("name").toString() == "Run" && r.value("description").toString() == "start it");
+    CHECK(result(c.call("automation.get", {{"name", "Going"}})).value("expression").toString().contains("Run"));
+    CHECK(result(c.call("signal.define", {{"name", "Run"}, {"type", "int"}, {"value", 3}})).value("value").toDouble() == 3);
+    CHECK(errorCode(c.call("signal.define", {{"name", "Going"}, {"expression", ""}})) == "bad_request");
+
+    // Sensors, sources and sinks change in place; what is left out stays
+    CHECK(ok(c.call("sensor.add", {{"name", "Eye"}, {"type", "beam"}, {"mount", "Base"}, {"at", QJsonObject{{"y", 300}}},
+                                   {"direction", QJsonObject{{"y", 1}}}, {"range", 500}})));
+    r = result(c.call("sensor.set", {{"name", "Eye"}, {"range", 800}}));
+    CHECK(r.value("range").toDouble() == 800 && r.value("mount").toString() == "Base");
+    CHECK_NEAR(r.value("at").toObject().value("y").toDouble(), 300, 1e-3);
+    // The beam looks up from the base at the lid
+    r = result(c.call("sensor.read", {{"name", "Eye"}}));
+    CHECK(r.value("active").toBool() && r.value("object").toString() == "Lid");
+    CHECK(ok(c.call("source.add", {{"name", "Feed"}, {"template", "Lid"}, {"interval", 3}})));
+    r = result(c.call("source.set", {{"name", "Feed"}, {"max", 5}, {"rename", "Feeder"}}));
+    CHECK(r.value("max").toInt() == 5 && r.value("name").toString() == "Feeder" && r.value("interval").toString() == "3");
+    CHECK(ok(c.call("sink.add", {{"name", "Drop"}, {"mount", "Base"}, {"bounds", true}})));
+    r = result(c.call("sink.set", {{"name", "Drop"}, {"source", "Feeder"}}));
+    CHECK(r.value("source").toString() == "Feeder" && r.value("bounds").toBool());
+    CHECK(ok(c.call("sequence.add", {{"name", "Cycle"}, {"operations", QJsonArray{QJsonObject{{"type", "wait"}, {"name", "W"}, {"seconds", 1}}}}})));
+    r = result(c.call("sequence.set", {{"name", "Cycle"}, {"loop", true}, {"start", "Run > 0"}}));
+    CHECK(r.value("loop").toBool() && r.value("start").toString() == "Run > 0" && r.value("operations").toArray().size() == 1);
+
+    // Measuring and ray casts
+    r = result(c.call("measure.distance", {{"a", "Base"}, {"b", "Lid"}}));
+    CHECK_NEAR(r.value("distance").toDouble(), std::hypot(30.0, 400.0), 0.01);
+    CHECK_NEAR(r.value("boxGap").toDouble(), 400 - 100 - 25, 0.01);
+    r = result(c.call("scene.raycast", {{"from", QJsonObject{{"x", 30}, {"y", 1000}}}, {"direction", QJsonObject{{"y", -1}}}}));
+    CHECK(r.value("hit").toBool() && r.value("object").toString() == "Lid");
+    CHECK_NEAR(r.value("distance").toDouble(), 1000 - 425, 0.01);
+    r = result(c.call("scene.raycast", {{"from", QJsonObject{{"x", 30}, {"y", 1000}}}, {"direction", QJsonObject{{"y", -1}}}, {"ignore", "Lid"}}));
+    CHECK(r.value("object").toString() == "Base");
+
+    // A mate puts the lid flat on the base
+    r = result(c.call("mate.add", {{"type", "flush"},
+        {"moving", QJsonObject{{"object", "Lid"}, {"kind", "plane"}, {"point", QJsonObject{{"x", 30}, {"y", 375}}}, {"direction", QJsonObject{{"y", -1}}}}},
+        {"fixed", QJsonObject{{"object", "Base"}, {"kind", "plane"}, {"point", QJsonObject{{"y", 100}}}, {"direction", QJsonObject{{"y", 1}}}}}}));
+    CHECK(r.value("satisfied").toBool());
+    CHECK_NEAR(result(c.call("object.get", {{"object", "Lid"}})).value("world").toObject().value("y").toDouble(), 125, 0.01);
+    const QString mate = r.value("name").toString();
+    r = result(c.call("mate.set", {{"mate", mate}, {"offset", 10}}));
+    CHECK(r.value("satisfied").toBool());
+    CHECK_NEAR(result(c.call("object.get", {{"object", "Lid"}})).value("world").toObject().value("y").toDouble(), 135, 0.01);
+    CHECK(c.call("mate.list").value("result").toArray().size() == 1);
+    CHECK(result(c.call("assembly.solve")).value("ok").toBool());
+    CHECK(ok(c.call("mate.remove", {{"mate", mate}})));
+    CHECK(errorCode(c.call("mate.remove", {{"mate", mate}})) == "not_found");
+
+    // Hidden objects come back
+    CHECK(ok(c.call("object.set", {{"object", "Lid"}, {"hidden", true}})));
+    CHECK(result(c.call("object.showAll")).value("shown").toInt() == 1);
+
+    // A robot: initial values, a pose taught on a part, URDF export
+    const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));
+    const QString rname = g.getObject(b.root)->name;
+    const QJsonArray joints = result(c.call("robot.info", {{"robot", rname}})).value("joints").toArray();
+    const QString j1 = joints.first().toObject().value("name").toString();
+    CHECK(ok(c.call("joint.set", {{"joint", j1}, {"value", 20}})));
+    CHECK_NEAR(result(c.call("joints.storeInit", {{"robot", rname}})).value("initial").toObject().value(j1).toDouble(), 20, 1e-4);
+    for (auto& [jid, j] : g.allJoints()) if (const Motor* m = g.motorForJoint(jid); m && m->name == j1) g.getJoint(jid)->currentValue = 50;
+    CHECK_NEAR(result(c.call("joints.toInit", {{"robot", rname}})).value("joints").toObject().value(j1).toDouble(), 20, 1e-4);
+    // (the robot has a "Base" of its own now: names that repeat need a path)
+    CHECK(errorCode(c.call("pose.teachOnPart", {{"name", "AboveLid"}, {"robot", rname}, {"part", "Base"}})) == "ambiguous");
+    r = result(c.call("pose.teachOnPart", {{"name", "AboveLid"}, {"robot", rname}, {"part", "Lid"}}));
+    CHECK(r.value("taughtOnPart").toString() == "Lid" && !r.value("tool").toString().isEmpty());
+    CHECK(errorCode(c.call("pose.teachOnPart", {{"name", "AboveLid"}, {"robot", rname}, {"part", "Lid"}})) == "bad_request");
+    QTemporaryDir dir;
+    r = result(c.call("scene.export", {{"path", dir.filePath("cell.urdf")}}));
+    CHECK(r.value("format").toString() == "urdf" && QFileInfo::exists(dir.filePath("cell.urdf")));
+
+    // Shipped components and templates
+    r = result(c.call("component.insert", {{"component", "parallel_gripper"}, {"position", QJsonObject{{"x", 1500}}}}));
+    CHECK(r.value("component").toString() == "Parallel Gripper");
+    CHECK_NEAR(r.value("world").toObject().value("x").toDouble(), 1500, 0.01);
+    CHECK(errorCode(c.call("component.insert", {{"component", "nope"}})) == "not_found");
+    server.setUnsavedCheck([] { return true; });
+    CHECK(errorCode(c.call("template.open", {{"template", "robot_cell"}})) == "unsaved");
+    r = result(c.call("template.open", {{"template", "robot_cell"}, {"discard", true}}));
+    CHECK(r.value("template").toString() == "6-Axis Robot Cell" && r.value("objects").toInt() > 10);
+}
+
 TEST(apiServerAnswersOverTcp) {
     SceneGraph g;
     const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));

@@ -327,6 +327,44 @@ Details:
 
 - **`sequence.get`** returns the operations as stored. `after` is a list of indices, and values are expression strings in the automation's units (a `move` sent with `"target": 120` for a slide comes back as `"0.12"`).
 
+#### Changing definitions in place
+
+| Method | Params | Result |
+|---|---|---|
+| `signal.define` | `name`, then any of `rename`, `kind`, `type`, `value`, `expression`, `description`, `address` (null: none) | the signal (as `automation.get`) |
+| `sensor.set` | `name`, then any of `rename` and `sensor.add`'s params (with `frame`, give `at`/`direction`/`size` again) | the sensor |
+| `source.set` | `name`, then any of `rename`, `template`, `interval`, `trigger`, `enable`, `max`, `whenClear` | the source |
+| `sink.set` | `name`, then any of `rename`, `mount`, `at`, `size`, `bounds`, `frame`, `source` (null: any part), `enable` | the sink |
+| `sequence.set` | `name`, then any of `rename`, `loop`, `enable`, `start` | the sequence (operations unchanged) |
+| `pose.teachOnPart` | `name`, `part`, `robot?`, `tool?`, `replace?` | the pose, with `taughtOnPart` and `tool` |
+| `joints.storeInit` | `robot?` | `{initial: {actuator: value}}`: current values become the initial ones |
+| `joints.toInit` | `robot?` | `{joints}`: joints back at their initial values |
+
+A rename rewrites every expression that used the old name.
+
+#### Assembly mates
+
+A feature is `{object, kind, point, direction?, frame?}`: `kind` is `plane` (a point on it and its outward normal), `axis`, `circle` (a round edge's centre and axis) or `point`; points in mm, in the world unless `frame`. `object.features` finds them.
+
+| Method | Params | Result |
+|---|---|---|
+| `mate.add` | `moving`, `fixed`, `type?` (`flush`, `concentric`, `insert`, `coincident`, `parallel`, `perpendicular`), `aligned?`, `offset?` (mm), `name?` | `{name, type, moving, fixed, aligned, offset, enabled, satisfied, description, problems?}` |
+| `mate.list` | — | `[mate]` |
+| `mate.set` | `mate`, then any of `type`, `aligned`, `offset`, `enabled`, `rename` | the mate |
+| `mate.remove` | `mate` | `{removed: true}` |
+| `assembly.solve` | — | `{ok, moved, problems, iterations}` |
+
+#### Looking, measuring, exporting
+
+| Method | Params | Result |
+|---|---|---|
+| `scene.raycast` | `from`, `direction`, `frame?`, `range?` (mm), `ignore?` (an object and what is below it) | `{hit, object?, id?, distance?, point?}` |
+| `measure.distance` | `a`, `b`: objects or points `{x, y, z}` (mm, world) | `{distance, delta, boxGap?, boxesOverlap?}` |
+| `object.showAll` | `under?` | `{shown: n}` |
+| `scene.export` | `path`, `format?` (`urdf`, `mjcf`; default from the extension) | `{path, format, meshFiles, warnings}` |
+| `template.open` | `template` (id or name), `discard?` | `scene.info` with `template` |
+| `component.insert` | `component` (id or name), `parent?`, `position?`, `frame?` | the component's top object |
+
 ## Example session
 
 ```

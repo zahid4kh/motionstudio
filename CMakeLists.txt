@@ -198,6 +198,7 @@ add_library(MotionStudioCore STATIC
     src/io/RobotFormats.cpp
     src/io/ApiScene.cpp
     src/io/ApiAutomation.cpp
+    src/io/ApiEdit.cpp
     src/viewport/MeshFeatures.cpp
     src/robot/RobotBuilder.cpp
     src/robot/RobotAnalysis.cpp
