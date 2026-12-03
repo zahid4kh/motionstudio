@@ -1,3 +1,4 @@
+#include "core/Catalog.h"
 #include <QApplication>
 #include <QFileInfo>
 #include <QTimer>
@@ -36,6 +37,7 @@ int main(int argc, char* argv[]) {
     QSurfaceFormat::setDefaultFormat(fmt);
 
     QApplication app(argc, argv);
+    catalog::initResources();   // templates, library, help (core.qrc)
     app.setApplicationName("MotionStudio");
     app.setApplicationVersion(MS_VERSION);
     app.setDesktopFileName("motionstd");

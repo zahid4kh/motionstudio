@@ -1,0 +1,41 @@
+<RCC>
+    <qresource prefix="/">
+        <file>templates/simple_pendulum.mstudio</file>
+        <file>templates/robotic_arm.mstudio</file>
+        <file>templates/solar_system.mstudio</file>
+        <file>templates/spinning_top.mstudio</file>
+        <file>templates/crank_arm.mstudio</file>
+        <file>templates/indexing_table.mstudio</file>
+        <file>templates/sensor_cell.mstudio</file>
+        <file>templates/part_flow_cell.mstudio</file>
+        <file>templates/robot_cell.mstudio</file>
+        <file>templates/humanoid_patrol.mstudio</file>
+        <file>library/bin.mstudio</file>
+        <file>library/conveyor_end_sensor.mstudio</file>
+        <file>library/gantry.mstudio</file>
+        <file>library/light_barrier.mstudio</file>
+        <file>library/parallel_gripper.mstudio</file>
+        <file>library/part_box.mstudio</file>
+        <file>library/turntable.mstudio</file>
+        <file alias="help/start.md">resources/help/start.md</file>
+        <file alias="help/assembly.md">resources/help/assembly.md</file>
+        <file alias="help/actuators.md">resources/help/actuators.md</file>
+        <file alias="help/poses.md">resources/help/poses.md</file>
+        <file alias="help/kinematics.md">resources/help/kinematics.md</file>
+        <file alias="help/robots.md">resources/help/robots.md</file>
+        <file alias="help/humanoids.md">resources/help/humanoids.md</file>
+        <file alias="help/api.md">resources/help/api.md</file>
+        <file alias="help/flow.md">resources/help/flow.md</file>
+        <file alias="help/sequences.md">resources/help/sequences.md</file>
+        <file alias="help/signals.md">resources/help/signals.md</file>
+        <file alias="help/sensors.md">resources/help/sensors.md</file>
+        <file alias="help/expressions.md">resources/help/expressions.md</file>
+        <file alias="help/recipes.md">resources/help/recipes.md</file>
+        <file alias="help/runtime.md">resources/help/runtime.md</file>
+        <file alias="help/motions.md">resources/help/motions.md</file>
+        <file alias="help/io.md">resources/help/io.md</file>
+        <file alias="help/opcua.md">resources/help/opcua.md</file>
+        <file alias="help/exchange.md">resources/help/exchange.md</file>
+        <file alias="help/shortcuts.md">resources/help/shortcuts.md</file>
+    </qresource>
+</RCC>

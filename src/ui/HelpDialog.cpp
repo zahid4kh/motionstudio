@@ -20,35 +20,12 @@
 #include <QToolTip>
 #include <QUrl>
 #include <QVBoxLayout>
+#include "core/Catalog.h"
 
 namespace {
-struct Topic { const char* id; const char* title; const char* icon; };
-const Topic kTopics[] = {
-    {"start",       "Getting Started",        "book-open"},
-    {"actuators",   "Joints & Actuators",     "cog"},
-    {"assembly",    "Assembling Parts",       "puzzle"},
-    {"poses",       "Poses",                  "camera"},
-    {"kinematics",  "Robot Tools & IK",       "move-diagonal-2"},
-    {"robots",      "Robot Builder & Analyzer", "bot"},
-    {"humanoids",   "Humanoid Builder",       "person-standing"},
-    {"sequences",   "Sequences & Operations", "list-ordered"},
-    {"motions",     "Motions: Record, Train, Play", "film"},
-    {"signals",     "Signals",                "toggle-right"},
-    {"sensors",     "Sensors & Gripping",     "radio"},
-    {"flow",        "Part Sources & Sinks",   "boxes"},
-    {"expressions", "Expression Reference",   "code-xml"},
-    {"recipes",     "Recipes",                "copy"},
-    {"runtime",     "Running & Debugging",    "activity"},
-    {"io",          "External I/O (Modbus)",  "network"},
-    {"opcua",       "OPC UA Server",          "link"},
-    {"api",         "Robot API (code)",       "square-terminal"},
-    {"exchange",    "Import & Export",        "download"},
-    {"shortcuts",   "Keyboard & Mouse",       "keyboard"},
-};
-
 QString topicSource(const QString& id) {
-    QFile f(":/help/" + id + ".md");
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString("# Not found\n\nNo help topic '%1'.").arg(id);
+    const QString s = catalog::helpSource(id);
+    return s.isNull() ? QString("# Not found\n\nNo help topic '%1'.").arg(id) : s;
 }
 
 QPointer<HelpDialog> s_instance;
@@ -84,9 +61,9 @@ HelpDialog::HelpDialog(QWidget* parent) : QDialog(parent) {
     m_topics->setObjectName("templateList");
     m_topics->setIconSize(QSize(16, 16));
     m_topics->setFixedWidth(220);
-    for (const Topic& t : kTopics) {
+    for (const catalog::HelpTopic& t : catalog::helpTopics()) {
         auto* it = new QListWidgetItem(Theme::icon(t.icon), t.title);
-        it->setData(Qt::UserRole, QString(t.id));
+        it->setData(Qt::UserRole, t.id);
         m_topics->addItem(it);
     }
     side->addWidget(m_topics, 1);

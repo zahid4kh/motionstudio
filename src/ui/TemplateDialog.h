@@ -2,6 +2,7 @@
 #include <QDialog>
 #include <QListWidget>
 #include <QLabel>
+#include "core/Catalog.h"
 
 // Picks a starter project (Templates: replaces the scene) or a component
 // to insert into the current scene (Components: the library)
@@ -16,12 +17,7 @@ public:
     QString selectedName() const;
 
 private:
-    struct TemplateInfo {
-        QString name;
-        QString description;
-        QString path;
-        QString icon;   // Lucide icon name (Theme::icon)
-    };
+    using TemplateInfo = catalog::Entry;
 
     void populate();
     void onItemChanged(QListWidgetItem* item);
@@ -29,7 +25,4 @@ private:
     QListWidget* m_list  = nullptr;
     QLabel*      m_desc  = nullptr;
     const QList<TemplateInfo>* m_items = nullptr;
-
-    static const QList<TemplateInfo> s_templates;
-    static const QList<TemplateInfo> s_components;
 };
