@@ -3727,6 +3727,77 @@ TEST(apiServerServesInProcessPeers) {
     CHECK(log.contains("agent robot.info ok") || log.contains("agent hello ok"));
 }
 
+TEST(apiServerReadsAutomationAndRuntime) {
+    SceneGraph g;
+    SimulationEngine sim(&g);
+    ApiServer server(&g, &sim);   // registers the shipped templates
+    CHECK(ProjectSerializer::load(g, ":/templates/sensor_cell.mstudio"));
+    PeerClient c(server);
+
+    const QJsonObject all = result(c.call("automation.list"));
+    CHECK(!all.value("signals").toArray().isEmpty());
+    const QJsonArray sensorsJ = all.value("sensors").toArray();
+    CHECK(!sensorsJ.isEmpty());
+    const QJsonArray seqs = all.value("sequences").toArray();
+    CHECK(!seqs.isEmpty() && !seqs.first().toObject().value("operations").toArray().isEmpty());
+    CHECK(result(c.call("automation.list", {{"kind", "poses"}})).keys() == QStringList{"poses"});
+    CHECK(errorCode(c.call("automation.list", {{"kind", "nope"}})) == "bad_request");
+    const QString sensor = sensorsJ.first().toObject().value("name").toString();
+    CHECK(result(c.call("automation.get", {{"name", sensor}})).value("is").toString() == "sensor");
+    CHECK(errorCode(c.call("automation.get", {{"name", "Nothing"}})) == "not_found");
+
+    const QString sig = all.value("signals").toArray().first().toObject().value("name").toString();
+    CHECK(result(c.call("expr.check", {{"text", sig}})).value("ok").toBool());
+    const QJsonObject bad = result(c.call("expr.check", {{"text", sig + " && "}}));
+    CHECK(!bad.value("ok").toBool() && !bad.value("error").toString().isEmpty());
+    CHECK(result(c.call("expr.check", {{"text", sig + " = 1"}, {"assignments", true}})).contains("ok"));
+    CHECK(!c.call("expr.symbols", {{"name", "*.pos"}}).value("result").toArray().isEmpty());
+    CHECK(result(c.call("expr.functions")).value("functions").toArray().contains("sin"));
+    CHECK(errorCode(c.call("expr.eval", {{"text", "1 + 2"}})) == "not_running");
+
+    // Sensors read the scene as it stands, stopped too
+    CHECK(result(c.call("sensor.read", {{"name", sensor}})).contains("active"));
+    CHECK(errorCode(c.call("sensor.read", {{"name", sig}})) == "not_found");
+
+    // Single steps, then status and the recording
+    QJsonObject st = result(c.call("sim.step", {{"count", 10}}));
+    CHECK(st.value("active").toBool() && !st.value("running").toBool());
+    CHECK_NEAR(st.value("time").toDouble(), 10 * SimulationEngine::kDt, 1e-6);
+    CHECK_NEAR(result(c.call("expr.eval", {{"text", "1 + 2"}})).value("value").toDouble(), 3, 1e-12);
+    const QString seq = seqs.first().toObject().value("name").toString();
+    const QJsonObject ss = result(c.call("sequence.status", {{"name", seq}}));
+    CHECK(ss.value("active").toBool() && ss.contains("state"));
+    CHECK(ss.value("operations").toArray().size() == seqs.first().toObject().value("operations").toArray().size());
+    CHECK(ss.value("operations").toArray().first().toObject().contains("state"));
+    const QJsonObject rt = result(c.call("runtime.status"));
+    CHECK(rt.value("active").toBool() && rt.value("sequences").toArray().size() == seqs.size());
+    QJsonObject tl = result(c.call("timeline.info"));
+    CHECK(tl.value("frames").toInt() >= 10);
+    tl = result(c.call("timeline.seek", {{"frame", 2}}));
+    CHECK(tl.value("frame").toInt() == 2 && tl.value("scrubbing").toBool());
+    CHECK(!result(c.call("timeline.seek", {{"live", true}})).value("scrubbing").toBool());
+    const QJsonObject vals = result(c.call("timeline.values", {{"names", QJsonArray{sig}}}));
+    CHECK(vals.value("times").toArray().size() == vals.value("values").toObject().value(sig).toArray().size());
+    CHECK(vals.value("times").toArray().size() >= 10);
+    CHECK(errorCode(c.call("timeline.values", {{"names", QJsonArray{"NoSuch"}}})) == "not_found");
+
+    CHECK(result(c.call("interference.enable", {{"on", true}})).value("on").toBool());
+    CHECK(result(c.call("interference.events")).contains("pairs"));
+    CHECK(sim.interferenceCheck());
+    sim.reset();
+    CHECK(errorCode(c.call("timeline.seek", {{"frame", 0}})) == "not_running");
+
+    // What ships with MotionStudio
+    bool hasCell = false;
+    for (const QJsonValue& v : c.call("template.list").value("result").toArray())
+        hasCell |= v.toObject().value("id").toString() == "robot_cell";
+    CHECK(hasCell);
+    CHECK(!c.call("component.list").value("result").toArray().isEmpty());
+    CHECK(c.call("help.topics").value("result").toArray().size() >= 10);
+    CHECK(result(c.call("help.get", {{"topic", "start"}})).value("markdown").toString().startsWith("#"));
+    CHECK(errorCode(c.call("help.get", {{"topic", "nope"}})) == "not_found");
+}
+
 TEST(apiServerAnswersOverTcp) {
     SceneGraph g;
     const robot::Built b = robot::build(g, robot::defaultSpec(robot::Kind::Articulated));

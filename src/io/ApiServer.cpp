@@ -1,6 +1,7 @@
 #include "ApiServer.h"
 #include "TcpListen.h"
 #include "ApiCommon.h"
+#include "../core/Catalog.h"
 #include "../automation/Kinematics.h"
 #include "../physics/SimulationEngine.h"
 #include "../robot/Gait.h"
@@ -74,6 +75,7 @@ std::vector<int> toolsOf(const SceneGraph& g, int root, const std::vector<int>& 
 ApiServer::ApiServer(SceneGraph* scene, SimulationEngine* sim, QObject* parent)
     : QObject(parent), m_scene(scene), m_sim(sim)
 {
+    catalog::initResources();   // templates, library and help for their methods
     connect(m_sim->automation(), &AutomationEngine::scanned, this, &ApiServer::sampleTakes);
     connect(m_sim->automation(), &AutomationEngine::scanned, this, &ApiServer::checkPending);
     connect(m_sim, &SimulationEngine::activeChanged, this, [this](bool active) {
@@ -422,6 +424,25 @@ const std::map<QString, ApiServer::Handler>& ApiServer::handlers() {
         {"source.add",        &ApiServer::sourceAdd},
         {"sink.add",          &ApiServer::sinkAdd},
         {"automation.remove", &ApiServer::automationRemove},
+        {"automation.list",   &ApiServer::automationList},
+        {"automation.get",    &ApiServer::automationGet},
+        {"expr.check",        &ApiServer::exprCheck},
+        {"expr.symbols",      &ApiServer::exprSymbols},
+        {"expr.functions",    &ApiServer::exprFunctions},
+        {"expr.eval",         &ApiServer::exprEval},
+        {"sequence.status",   &ApiServer::sequenceStatus},
+        {"runtime.status",    &ApiServer::runtimeStatus},
+        {"sensor.read",       &ApiServer::sensorRead},
+        {"sim.step",          &ApiServer::simStep},
+        {"timeline.info",     &ApiServer::timelineInfo},
+        {"timeline.seek",     &ApiServer::timelineSeek},
+        {"timeline.values",   &ApiServer::timelineValues},
+        {"interference.enable", &ApiServer::interferenceEnable},
+        {"interference.events", &ApiServer::interferenceEvents},
+        {"template.list",     &ApiServer::templateList},
+        {"component.list",    &ApiServer::componentList},
+        {"help.topics",       &ApiServer::helpTopics},
+        {"help.get",          &ApiServer::helpGet},
     };
     return h;
 }

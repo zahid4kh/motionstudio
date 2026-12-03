@@ -168,6 +168,8 @@ endif()
 # Everything that does not need widgets or OpenGL: scene, automation,
 # physics, file I/O. The app and the (optional) tests link it.
 add_library(MotionStudioCore STATIC
+    core.qrc
+    src/core/Catalog.cpp
     src/scene/SceneGraph.cpp
     src/scene/UndoManager.cpp
     src/scene/MeshWeld.cpp
@@ -195,6 +197,7 @@ add_library(MotionStudioCore STATIC
     src/io/ApiServer.cpp
     src/io/RobotFormats.cpp
     src/io/ApiScene.cpp
+    src/io/ApiAutomation.cpp
     src/viewport/MeshFeatures.cpp
     src/robot/RobotBuilder.cpp
     src/robot/RobotAnalysis.cpp

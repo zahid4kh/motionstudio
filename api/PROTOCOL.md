@@ -191,6 +191,29 @@ Notes:
 - `signal.set` is applied at the start of the next scan, one write per scan per signal.
 - `signal.waitUntil` uses the same expression language as the automation, so `"PartSeen && !Robot.moving"` works.
 
+### Reading the automation and the run
+
+| Method | Params | Result |
+|---|---|---|
+| `automation.list` | `kind?` (`signals`, `sensors`, `poses`, `sequences`, `sources`, `sinks`, `motions`) | `{signals: [...], sensors: [...], …}`: every definition in full (as the `…add` methods take them), sorted by name |
+| `automation.get` | `name` | one definition by name; `is` says what it is (`signal`, `sensor`, `sequence`, `pose`, `source`, `sink`, `motion`, `actuator`) |
+| `expr.check` | `text`, `assignments?` (an action list `a = 1; b = c`) | `{ok, error?, identifiers}`: compiled against the scene's symbols |
+| `expr.symbols` | `name?` (wildcard) | `[{name, kind, type, writable, help?}]`: every name an expression can use |
+| `expr.functions` | — | `{functions, notes}` |
+| `expr.eval` | `text` | `{value, time}` on the running automation (`not_running` when stopped) |
+| `sim.step` | `count?` (1) | runs that many 16 ms scans, then pauses; the state |
+| `sequence.status` | `name` | `{name, active, state, enabled, cycles, cycleStart, lastCycleTime, detail?, criticalPath: [operation names], criticalBusy, operations: [{index, name, type, state, detail?, start, end, lastStart?, lastEnd?, progress?}]}` |
+| `runtime.status` | — | `{active, running, time, speed, operations, warnings, held: [{part, gripper}], moving, sources: [{name, count}], sinks, sequences: [{name, state, cycles, lastCycleTime}]}` |
+| `sensor.read` | `name` | `{name, type, active, object, distance? (mm), pose? (position sensors)}`: what it sees now, stopped too |
+| `timeline.info` | — | `{frames, duration, frame, time, scrubbing, active}`: every scan since Play is recorded until Reset |
+| `timeline.seek` | `time` or `frame`, or `live: true` | the info: shows a recorded moment in the scene (pauses) |
+| `timeline.values` | `names`, `from?`, `to?`, `step?`, `maxPoints?` (500) | `{times, values: {name: [...]}}` |
+| `interference.enable` | `on?` (true) | `{on}`: the collision check between moving parts, from the next Play/Step after a reset |
+| `interference.events` | — | `{on, checking, pairs, events: [{a, b, start, end, ongoing}], now: [paths]}` |
+| `template.list` / `component.list` | — | `[{id, name, description}]`: the starter projects and the component library |
+| `help.topics` | — | `[{id, title}]` |
+| `help.get` | `topic` | `{topic, markdown}` |
+
 ### Building scenes
 
 These methods make and change the scene: a program can import CAD, group it, put joints through it and add the physics, sensors and logic of a digital twin, then save it. In the app the changes show at once and can be undone (Ctrl+Z).

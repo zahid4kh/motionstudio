@@ -225,6 +225,32 @@ private:
     QJsonValue  sourceAdd(const QJsonObject& p, Call& c);
     QJsonValue  sinkAdd(const QJsonObject& p, Call& c);
     QJsonValue  automationRemove(const QJsonObject& p, Call& c);
+    // Read side (ApiAutomation.cpp)
+    QJsonObject signalJson(const Signal& s) const;
+    QJsonObject poseInfo(const Pose& p) const;
+    QJsonObject sourceInfo(const PartSource& s) const;
+    QJsonObject sinkInfo(const PartSink& s) const;
+    QJsonObject motionInfo(int id) const;
+    QJsonObject sequenceInfo(const Sequence& q) const;
+    QJsonValue  automationList(const QJsonObject& p, Call& c);
+    QJsonValue  automationGet(const QJsonObject& p, Call& c);
+    QJsonValue  exprCheck(const QJsonObject& p, Call& c);
+    QJsonValue  exprSymbols(const QJsonObject& p, Call& c);
+    QJsonValue  exprFunctions(const QJsonObject& p, Call& c);
+    QJsonValue  exprEval(const QJsonObject& p, Call& c);
+    QJsonValue  sequenceStatus(const QJsonObject& p, Call& c);
+    QJsonValue  runtimeStatus(const QJsonObject& p, Call& c);
+    QJsonValue  sensorRead(const QJsonObject& p, Call& c);
+    QJsonValue  simStep(const QJsonObject& p, Call& c);
+    QJsonValue  timelineInfo(const QJsonObject& p, Call& c);
+    QJsonValue  timelineSeek(const QJsonObject& p, Call& c);
+    QJsonValue  timelineValues(const QJsonObject& p, Call& c);
+    QJsonValue  interferenceEnable(const QJsonObject& p, Call& c);
+    QJsonValue  interferenceEvents(const QJsonObject& p, Call& c);
+    QJsonValue  templateList(const QJsonObject& p, Call& c);
+    QJsonValue  componentList(const QJsonObject& p, Call& c);
+    QJsonValue  helpTopics(const QJsonObject& p, Call& c);
+    QJsonValue  helpGet(const QJsonObject& p, Call& c);
     // A walk request for the robot in `p` with the gait options in `p`
     AutomationEngine::WalkRequest walkRequest(const QJsonObject& p, const Robot& r) const;
     QJsonValue submitWalk(const QJsonObject& p, Call& c, AutomationEngine::WalkRequest w, const QString& label);
