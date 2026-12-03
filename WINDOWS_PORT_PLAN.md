@@ -1043,5 +1043,5 @@ with the installed build:
   AppLocalDataLocation gave, but also for `motionstudio-server`, whose
   application name differs). The server prints the STEP state at start;
   `--occt <dir>` looks only there (`StepBackend::setFirstDir`). Checked:
-  empty folder → `step_unavailable`, `D:\occt.9.3` and the app-installed
+  empty folder → `step_unavailable`, `D:\occt\7.9.3` and the app-installed
   component → screw.step imports.
