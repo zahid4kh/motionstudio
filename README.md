@@ -213,7 +213,7 @@ copy "$env:VCToolsRedistDir\x64\Microsoft.VC*.CRT\*.dll" windows\stage
 copy "$env:VCToolsRedistDir\x64\Microsoft.VC*.OpenMP\*.dll" windows\stage
 
 # 5. The installer (Inno Setup 6), version as in CMakeLists.txt's project()
-iscc /DAppVersion=0.2.0 /DSourceDir=$PWD\windows\stage /DOutputDir=$PWD\windows\dist windows\MotionStudio.iss
+iscc /DAppVersion=0.5.0 /DSourceDir=$PWD\windows\stage /DOutputDir=$PWD\windows\dist windows\MotionStudio.iss
 ```
 
 The result is `windows\dist\MotionStudio-<version>-setup.exe`. A zip of `windows\stage` works as a portable copy. Add `/DOcctDir=<extracted OCCT runtime pack>` to `iscc` for an offline installer with an optional "STEP import support" task. Without it, the app offers the OpenCASCADE download the first time STEP import is used.
